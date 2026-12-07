@@ -15,6 +15,7 @@ const { syncNow } = await import("./actions");
 const { allow, disconnectClaude } = await import("./connect/actions");
 const { moveRunFor, saveCheckInFor } = await import("./run/[date]/actions");
 const { connect, disconnect, importPlanFrom, savePrefs, saveTimeZone } = await import("./settings/actions");
+const { toggleLiftDay } = await import("./week/actions");
 
 const form = new FormData();
 
@@ -30,6 +31,7 @@ const GUARDED: Record<string, () => Promise<unknown>> = {
   importPlanFrom: () => importPlanFrom({}, form),
   saveTimeZone: () => saveTimeZone(form),
   savePrefs: () => savePrefs(form),
+  toggleLiftDay: () => toggleLiftDay(undefined, form),
 };
 
 describe("server actions", () => {

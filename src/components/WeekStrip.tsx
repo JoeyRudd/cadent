@@ -18,7 +18,7 @@ const CIRCLES: Record<DayStatus, string> = {
 
 /** What goes inside a day's circle: what's planned, what was run (minutes or distance), or a mark. */
 function circleText(day: WeekDay, prefs: Prefs): string {
-  if (day.status === "rest") return "Off";
+  if (day.status === "rest") return day.lifts.length > 0 ? "Lift" : "Off";
   if (day.status === "missed") return "-";
   const upcoming = day.status === "upcoming";
   if (prefs.measure === "time") return String(Math.round((upcoming ? day.planned_s : day.duration_s) / 60));
@@ -77,6 +77,7 @@ export function WeekStrip({ week, today, prefs }: { week: Week; today: string; p
       <ol className="-mx-2 grid grid-cols-7">
         {week.days.map((day) => {
           const isToday = day.date === today;
+          const liftDay = day.lifts.length > 0;
           const circle = (
             <>
               <span aria-hidden="true" className="text-xs text-muted">
@@ -85,7 +86,8 @@ export function WeekStrip({ week, today, prefs }: { week: Week; today: string; p
               {/* Colour carries the status on screen; say it in words for screen readers. */}
               <span className="sr-only">
                 {weekday(day.date)}, {isToday ? "today, " : ""}
-                {day.status}:
+                {day.status}
+                {liftDay ? ", lift" : ""}:
               </span>
               <span
                 className={`flex size-9.5 items-center justify-center rounded-full text-xs font-semibold ${
@@ -94,6 +96,8 @@ export function WeekStrip({ week, today, prefs }: { week: Week; today: string; p
               >
                 {circleText(day, prefs)}
               </span>
+              {/* A run day's lift goes under its circle; a rest day's is in the circle itself. */}
+              {day.status !== "rest" && liftDay && <span className="text-xs text-muted">Lift</span>}
             </>
           );
           const column = "flex min-h-11 flex-col items-center gap-1.5 py-1";

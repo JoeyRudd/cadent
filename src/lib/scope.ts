@@ -68,6 +68,13 @@ export const TABLES = {
   saved_at TEXT NOT NULL,
   PRIMARY KEY (user_id, planned_date)
 )`,
+  lift_days: `CREATE TABLE IF NOT EXISTS lift_days (
+  user_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  name TEXT,
+  saved_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, date)
+)`,
   plans: `CREATE TABLE IF NOT EXISTS plans (
   user_id TEXT PRIMARY KEY,
   json TEXT NOT NULL,

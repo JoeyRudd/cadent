@@ -6,6 +6,7 @@ import { activitiesBetween, dbPath, readTable, writeTable, type Activity } from 
 import { checkPlan, historyRange } from "./check";
 import type { Finding } from "./rules";
 import { km } from "./format";
+import { savedLiftDays, withLifts } from "./lifts";
 import { runOn, type Plan } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
 import { TABLES } from "./scope";
@@ -66,14 +67,16 @@ export function checkChange(
 }
 
 /**
- * The user's plan with the saved changes but not the moves, and the Garmin runs before it: what the safety
- * rules check, since they look at the plan's own days (the Plan check page, Claude's check_plan).
- * Undefined before they've imported a plan.
+/**
+ * The user's plan with the saved changes and lift days but not the moves, and the Garmin runs before it:
+ * what the safety rules check, since they look at the plan's own days (the Plan check page, Claude's
+ * check_plan). Lift days are kept by the day they're on, so they don't shift those days. Undefined before
+ * they've imported a plan.
  */
 export function changedPlan(userId: string, file = dbPath()): { plan: Plan; history: Activity[] } | undefined {
   const written = getPlan(userId, file);
   if (!written) return undefined;
-  const changed = withChanges(written, savedChanges(userId, file));
+  const changed = withLifts(withChanges(written, savedChanges(userId, file)), savedLiftDays(userId, file));
   const { from, to } = historyRange(changed);
   return { plan: changed, history: activitiesBetween(userId, from, to, file) };
 }

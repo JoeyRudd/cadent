@@ -2,9 +2,11 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { toggleLiftDay } from "@/app/week/actions";
 import { AskClaude } from "@/components/AskClaude";
 import { Arrow, Chevron } from "@/components/Chevron";
 import { ICON_BUTTON, ROW_LINK } from "@/components/iconButton";
+import { LiftDays } from "@/components/LiftDays";
 import { NoPlan } from "@/components/NoPlan";
 import { Stat } from "@/components/Stat";
 import { WeekDayRow } from "@/components/WeekDayRow";
@@ -12,6 +14,7 @@ import { WeekBar } from "@/components/WeekStrip";
 import { activitiesBetween } from "@/lib/activities";
 import { planFindings } from "@/lib/changes";
 import { paceIn, perUnit, shortDate, target, weekProgress, weekTotals, weeksAway, type Prefs } from "@/lib/format";
+import { LIFT_NAMES } from "@/lib/lifts";
 import { currentPlan } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
@@ -104,6 +107,12 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
               </li>
             ))}
           </ol>
+          <LiftDays
+            key={`lifts-${week.start}`}
+            action={toggleLiftDay}
+            days={week.days.map((d) => ({ date: d.date, lift: d.lifts[0]?.name }))}
+            names={LIFT_NAMES}
+          />
           {connectorUrls() && (
             <div className="mt-4">
               <AskClaude

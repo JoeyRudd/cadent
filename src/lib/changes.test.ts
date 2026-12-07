@@ -5,9 +5,11 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { Activity } from "./activities";
 import { changedPlan, checkChange, saveChange, savedChanges, tryChange, withChanges } from "./changes";
+import { saveLiftDay } from "./lifts";
 import { withMoves } from "./moves";
 import { sessionsOn, shippedPlan, type Plan } from "./plan";
 import { savePlan } from "./plans";
+import { addDays } from "./week";
 
 const USER = "user-a";
 const dir = mkdtempSync(path.join(tmpdir(), "cadent-changes-"));
@@ -119,5 +121,18 @@ describe("tryChange", () => {
   it("saves nothing when the change is refused", () => {
     expect(tryChange(USER, first.date, 500, before, first.date, file)).toHaveProperty("error");
     expect(savedChanges(USER, file)).toEqual({});
+  });
+});
+
+describe("changedPlan", () => {
+  it("counts the lift days marked on the Week screen", () => {
+    const file = path.join(dir, "lifts.db");
+    savePlan(USER, shippedPlan, file);
+    const day = changedPlan(USER, file)!.plan.weeks[0].start;
+    saveLiftDay(USER, day, null, "Full body", file);
+    saveLiftDay(USER, addDays(day, 4), "Upper body", null, file);
+    const { plan } = changedPlan(USER, file)!;
+    expect(sessionsOn(plan, day).filter((s) => s.kind === "lift")).toEqual([]);
+    expect(sessionsOn(plan, addDays(day, 4))).toContainEqual({ date: addDays(day, 4), kind: "lift", name: "Upper body" });
   });
 });

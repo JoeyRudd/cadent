@@ -29,7 +29,7 @@ export function getPlan(userId: string, file = dbPath()): Plan | undefined {
  */
 export function savePlan(userId: string, plan: Plan, file = dbPath()): void {
   writeTable(
-    [TABLES.plans, TABLES.moves, TABLES.changes].join(";\n"),
+    [TABLES.plans, TABLES.moves, TABLES.changes, TABLES.lift_days].join(";\n"),
     (db) => {
       db.exec("BEGIN IMMEDIATE");
       try {
@@ -39,6 +39,7 @@ export function savePlan(userId: string, plan: Plan, file = dbPath()): void {
         ).run(userId, JSON.stringify(plan), new Date().toISOString());
         db.prepare("DELETE FROM moves WHERE user_id = ?").run(userId);
         db.prepare("DELETE FROM changes WHERE user_id = ?").run(userId);
+        db.prepare("DELETE FROM lift_days WHERE user_id = ?").run(userId);
         db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");
