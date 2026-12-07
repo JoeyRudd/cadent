@@ -9,7 +9,7 @@ import { checkPlan } from "./check";
 import { checkInOn } from "./checkins";
 import { currentPlan, tryMove } from "./moves";
 import { isDay, runOn } from "./plan";
-import { getPlan, NO_PLAN } from "./plans";
+import { getPlan, importCheckedPlan, NO_PLAN } from "./plans";
 import { kmSplits, lapKinds, recentRuns, runDetail, runStats, zoneTime } from "./run";
 import { addDays, planTotals, weekBounds, weekOf } from "./week";
 import { readinessOn, wellnessBetween } from "./wellness";
@@ -21,7 +21,7 @@ const INSTRUCTIONS =
   "Cadent is one runner's training plan for a race, with the runs Garmin recorded and overnight wellness. " +
   "Distances are metres, times seconds, paces seconds per km, dates YYYY-MM-DD in Toronto time. " +
   "Read before you suggest changes, and say what a change will do before making it. " +
-  "move_run and change_run_distance enforce the plan's safety rules; never try to get around a refusal.";
+  "move_run, change_run_distance and import_plan enforce the plan's safety rules; never try to get around a refusal.";
 
 type Json = Record<string, unknown>;
 type Tool = {
@@ -189,6 +189,26 @@ const TOOLS: Tool[] = [
       if (args.reset !== true) return tryChange(userId, planned, Number(args.distance_m), today, date);
       tryChange(userId, planned, undefined, today);
       return { distance_m: runOn(getPlan(userId) ?? current, planned)?.distance_m };
+    },
+  },
+  {
+    name: "import_plan",
+    description:
+      "Replaces the whole plan with a cadent.plan/v1 file, for when the runner's plan changed elsewhere (a coach, a plan doc). " +
+      "Top level: schema, name, race {date, distance_m, goal_time_s}, zones, weeks; weeks start on Mondays, each session a run (type, distance_m, optional " +
+      "duration_s for runs that go by time, zone, pace_s_per_km, extras, blocks) or a lift (name, after_run). Clears moved " +
+      "runs and changed distances. Refused when the file is malformed or adds a safety-rule error from today on. " +
+      "Confirm with the runner before calling it.",
+    inputSchema: {
+      type: "object",
+      properties: { plan: { type: "string", description: "The plan file as JSON text." } },
+      required: ["plan"],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    call: (args, today, userId) => {
+      if (typeof args.plan !== "string") throw new BadArgs("plan must be the plan file as JSON text.");
+      const result = importCheckedPlan(userId, args.plan, today);
+      return "error" in result ? result : { imported: result.plan.name, weeks: result.plan.weeks.length };
     },
   },
 ];

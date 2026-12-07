@@ -65,14 +65,15 @@ describe("parsePlan", () => {
     expect(result.plan.weeks[0].sessions.map((s) => s.date)).toEqual(["2026-11-03", "2026-11-04"]);
   });
 
-  it("keeps a run's optional detail: pace, extras and workout blocks", () => {
+  it("keeps a run's optional detail: target time, pace, extras and workout blocks", () => {
     const plan = minimal();
     const run = (plan.weeks as { sessions: Record<string, unknown>[] }[])[0].sessions[0];
+    run.duration_s = 3900;
     run.pace_s_per_km = [400, 420];
     run.extras = [{ type: "strides", reps: 4, duration_s: 20 }];
     run.blocks = [{ label: "reps", reps: 5, distance_m: 1000, pace_s_per_km: [300, 310], recovery_s: 90, zone: "z4" }];
     const result = parse(plan) as { plan: Plan };
-    expect(result.plan.weeks[0].sessions[0]).toMatchObject({ pace_s_per_km: [400, 420], extras: [{ reps: 4 }], blocks: [{ reps: 5 }] });
+    expect(result.plan.weeks[0].sessions[0]).toMatchObject({ duration_s: 3900, pace_s_per_km: [400, 420], extras: [{ reps: 4 }], blocks: [{ reps: 5 }] });
   });
 
   it("says what's wrong, in words, for each way a plan can be malformed", () => {
@@ -88,6 +89,7 @@ describe("parsePlan", () => {
       ["an unknown run type", (p) => ((p.weeks as { sessions: { type: string }[] }[])[0].sessions[0].type = "jog"), /type/],
       ["a negative distance", (p) => ((p.weeks as { sessions: { distance_m: number }[] }[])[0].sessions[0].distance_m = -5), /distance_m.*positive/],
       ["a distance that isn't a number", (p) => ((p.weeks as { sessions: { distance_m: unknown }[] }[])[0].sessions[0].distance_m = "8 km"), /distance_m/],
+      ["a target time that isn't a number", (p) => ((p.weeks as { sessions: { duration_s: unknown }[] }[])[0].sessions[0].duration_s = "65 min"), /duration_s/],
       ["an absurd distance", (p) => ((p.weeks as { sessions: { distance_m: number }[] }[])[0].sessions[0].distance_m = 1e9), /distance_m/],
       ["a lift with no name", (p) => delete (p.weeks as { sessions: Record<string, unknown>[] }[])[0].sessions[1].name, /name/],
       ["a session that is neither run nor lift", (p) => ((p.weeks as { sessions: { kind: string }[] }[])[0].sessions[1].kind = "swim"), /"run" or "lift"/],

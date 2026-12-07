@@ -1,7 +1,8 @@
 // Each user's training plan, kept in the database. Server-only. Imported from a plan file (planfile.ts)
 // in Settings; the first account starts with the plan the app shipped with (scope.ts).
 
-import { dbPath, readTable, writeTable } from "./activities";
+import { activitiesBetween, dbPath, readTable, writeTable } from "./activities";
+import { checkPlan, historyRange } from "./check";
 import type { Plan } from "./plan";
 import { parsePlan, type PlanResult } from "./planfile";
 import { TABLES } from "./scope";
@@ -52,5 +53,24 @@ export function savePlan(userId: string, plan: Plan, file = dbPath()): void {
 export function importPlan(userId: string, source: string, file = dbPath()): PlanResult {
   const parsed = parsePlan(source);
   if ("plan" in parsed) savePlan(userId, parsed.plan, file);
+  return parsed;
+}
+
+/**
+ * Like importPlan, for Claude: also refused when the new plan has a safety-rule error on a day from `today`
+ * on that the current plan doesn't have, so a whole new plan can't carry what change_run_distance refuses.
+ */
+export function importCheckedPlan(userId: string, source: string, today: string, file = dbPath()): PlanResult {
+  const parsed = parsePlan(source);
+  if (!("plan" in parsed)) return parsed;
+  const errors = (plan: Plan) => {
+    const { from, to } = historyRange(plan);
+    return checkPlan(plan, activitiesBetween(userId, from, to, file)).filter((f) => f.severity === "error" && f.day >= today);
+  };
+  const current = getPlan(userId, file);
+  const before = new Set(current ? errors(current).map((f) => `${f.code} ${f.day}`) : []);
+  const added = errors(parsed.plan).find((f) => !before.has(`${f.code} ${f.day}`));
+  if (added) return { error: `${added.day}: ${added.message}` };
+  savePlan(userId, parsed.plan, file);
   return parsed;
 }

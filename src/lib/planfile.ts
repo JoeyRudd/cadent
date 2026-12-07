@@ -118,6 +118,7 @@ function readSession(value: unknown, week: { index: number; start: string; end: 
     kind: "run",
     type: o.type as RunType,
     distance_m: num(o.distance_m, `${where}'s distance_m`, MAX_RUN_M),
+    ...opt("duration_s", o.duration_s, (v) => num(v, `${where}'s duration_s`, 86_400)),
     ...opt("zone", o.zone, (v) => text(v, `${where}'s zone`, 20)),
     ...opt("pace_s_per_km", o.pace_s_per_km, (v) =>
       Array.isArray(v) ? pair(v, `${where}'s pace`) : num(v, `${where}'s pace`, 3600),

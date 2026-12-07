@@ -26,7 +26,10 @@ export type Run = {
   date: string;
   kind: "run";
   type: RunType;
+  /** The plan's distance; for a run that goes by time, the "~10 km" backup. */
   distance_m: number;
+  /** Target time, for a run that goes by time ("65 min easy"). */
+  duration_s?: number;
   zone?: string;
   /** Target pace: a single value (shown as "~6:45 /km") or a [fast, slow] range. */
   pace_s_per_km?: number | [number, number];

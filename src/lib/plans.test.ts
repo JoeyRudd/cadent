@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import planJson from "../../data/plan.json";
 import { savedChanges, saveChange } from "./changes";
-import { NO_PLAN, getPlan, importPlan, savePlan } from "./plans";
+import { NO_PLAN, getPlan, importCheckedPlan, importPlan, savePlan } from "./plans";
 import { saveMove, savedMoves, tryMove } from "./moves";
 import type { Plan } from "./plan";
 
@@ -76,5 +76,46 @@ describe("a user without a plan", () => {
     expect(savedMoves("user-a", file)).toEqual({ "2026-11-03": "2026-11-04" });
     // user-b has no plan, so nothing of user-a's applies to them.
     expect(tryMove("user-b", "2026-11-03", "2026-11-04", file)).toEqual({ error: NO_PLAN });
+  });
+});
+
+describe("importCheckedPlan", () => {
+  /** A week with an 8 km run on the 3rd and a long run of `long_m` on the 7th. */
+  const withLong = (long_m: number) =>
+    JSON.stringify({
+      ...JSON.parse(other("Claude's plan")),
+      weeks: [
+        {
+          index: 1,
+          start: "2026-11-02",
+          sessions: [
+            { date: "2026-11-03", kind: "run", type: "easy", distance_m: 8000 },
+            { date: "2026-11-07", kind: "run", type: "long", distance_m: long_m },
+          ],
+        },
+      ],
+    });
+
+  it("imports a plan the safety rules allow", () => {
+    const file = path.join(dir, "checked-ok.db");
+    expect(importCheckedPlan("user-a", withLong(8500), "2026-11-01", file)).toHaveProperty("plan");
+    expect(getPlan("user-a", file)?.name).toBe("Claude's plan");
+  });
+
+  it("refuses a plan that adds a safety-rule error from today on, and keeps the old plan", () => {
+    const file = path.join(dir, "checked-spike.db");
+    importPlan("user-a", other("Old plan"), file);
+    const result = importCheckedPlan("user-a", withLong(20000), "2026-11-01", file);
+    expect(result).toMatchObject({ error: expect.stringContaining("2026-11-07") });
+    expect(getPlan("user-a", file)?.name).toBe("Old plan");
+  });
+
+  it("doesn't hold an error on a day already past against the new plan", () => {
+    const file = path.join(dir, "checked-past.db");
+    expect(importCheckedPlan("user-a", withLong(20000), "2026-11-08", file)).toHaveProperty("plan");
+  });
+
+  it("says what's wrong with a malformed file", () => {
+    expect(importCheckedPlan("user-a", "{", "2026-11-01", path.join(dir, "checked-bad.db"))).toEqual({ error: "That isn't valid JSON." });
   });
 });

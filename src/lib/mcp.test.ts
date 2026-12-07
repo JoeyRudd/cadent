@@ -21,7 +21,7 @@ describe("handle", () => {
       result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] };
     };
     const writes = reply.result.tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name);
-    expect(writes).toEqual(["move_run", "change_run_distance"]);
+    expect(writes).toEqual(["move_run", "change_run_distance", "import_plan"]);
   });
 
   it("returns a bad date as a tool error, not a crash", () => {
