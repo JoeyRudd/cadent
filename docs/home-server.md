@@ -64,11 +64,25 @@ only its own paths.
    docker compose cp cadent:/app/data/cadent.db ./cadent-$(date +%F).db
    ```
 
-8. **Update** to the latest code:
+8. **Update** to the latest code by hand:
 
    ```bash
    git pull && docker compose up -d --build
    ```
+
+   Or let the server **deploy itself**: CI moves the `deploy` branch to each `main` commit once its
+   checks pass, and `scripts/deploy.sh` follows it. It fast-forwards, backs up the database to
+   `backups/` (keeping the 10 newest) and rebuilds; it needs `git` and `flock` on the host. Once CI has
+   run on `main` (that creates the branch), add it to cron at :15 and :45, clear of the syncs on the hour:
+
+   ```cron
+   15,45 * * * * cd /home/joey/cadent && scripts/deploy.sh >> deploy.log 2>&1
+   ```
+
+   `deploy.log` gets a line for each deploy. A build that fails is tried again on the next run. A change
+   made by hand to a tracked file in the server's checkout stops the deploy rather than being merged:
+   `git status` shows it. With cron set up, leave `git pull` to the script: a pull by hand gets ahead
+   of what CI has passed.
 
 9. **Connect Claude (optional).** Claude reads your plan, runs and sleep, and can move runs or change
    their distance, using your own Claude plan. Claude.ai calls Cadent from Anthropic's servers, so the

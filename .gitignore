@@ -43,5 +43,12 @@ next-env.d.ts
 
 # garmin sync
 /data/*.db*
+/sync.log
+
+# home server deploys (scripts/deploy.sh)
+/backups/
+/deploy.log
+/.deploy.lock
+/.deployed
 .venv/
 __pycache__/
