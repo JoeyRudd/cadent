@@ -28,7 +28,7 @@ export type WeekDay = {
   pace_s_per_km: number | null;
   /** How many runs Garmin recorded that day. */
   recorded: number;
-  /** How many strength sessions Garmin recorded that day, planned or not. */
+  /** How many strength sessions Garmin recorded that day, planned or not. A planned lift done the next day counts here instead. */
   lifted: number;
   status: DayStatus;
 };
@@ -140,6 +140,15 @@ export function weekOf(plan: Plan, activities: Activity[], today: string, day = 
       status: statusOf(runs, { distance_m: actual_m, duration_s }, date, today),
     };
   });
+
+  // A planned lift done a day late, on a day with no lift of its own, counts on its planned day, as a run done late does.
+  for (const [i, day] of days.slice(0, 6).entries()) {
+    const after = days[i + 1];
+    if (day.lifts.length > day.lifted && after.lifts.length === 0 && after.lifted > 0) {
+      day.lifted += 1;
+      after.lifted -= 1;
+    }
+  }
 
   const actual_m = days.reduce((sum, d) => sum + d.actual_m, 0);
   const duration_s = days.reduce((sum, d) => sum + d.duration_s, 0);

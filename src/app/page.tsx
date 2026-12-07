@@ -78,7 +78,7 @@ async function Today() {
             day={day}
             run={sessions.find((s): s is Run => s.kind === "run")}
             lift={lift}
-            done={today && today.actual_m > 0 ? today : undefined}
+            done={today && today.recorded > 0 ? today : undefined}
             lifted={(today?.lifted ?? 0) > 0}
             prefs={prefs}
           />

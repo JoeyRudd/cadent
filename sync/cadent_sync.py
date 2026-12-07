@@ -378,9 +378,17 @@ def sync_user(
     activities = fetch(garmin, days_to_sync(conn, user_id, days, today), today)
     count = save(conn, user_id, activities)
     nights = save_wellness(conn, user_id, fetch_wellness(garmin, wellness_days, today))
-    # One run at a time, so each run's details are kept even if a later one fails.
+    from garminconnect.exceptions import GarminConnectAuthenticationError
+
+    # One run at a time, so each run's details are kept even if a later one fails. A run Garmin keeps failing
+    # on is skipped, not fatal: missing_details offers it again, and it mustn't stop every sync after it.
     for activity_id in missing_details(conn, user_id):
-        save_details(conn, user_id, fetch_details(garmin, activity_id))
+        try:
+            save_details(conn, user_id, fetch_details(garmin, activity_id))
+        except GarminConnectAuthenticationError:
+            raise
+        except Exception as error:  # noqa: BLE001 - any Garmin or parsing error for one run
+            print(f"Couldn't fetch details for run {activity_id}: {error}", file=sys.stderr)
     mark_synced(conn, user_id)
     return count, nights
 

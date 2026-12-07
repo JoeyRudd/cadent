@@ -140,7 +140,7 @@ async function Plan() {
       <PlanImport current={current} />
       {plan && (
         <Link
-          href="/check"
+          href="/check?from=settings"
           className={`mt-4 flex min-h-11 items-center gap-2 rounded-card border border-line bg-surface px-4.5 py-3 font-medium ${ROW_LINK}`}
         >
           <span className="flex-1">Check the plan against the safety rules</span>

@@ -19,6 +19,7 @@ from cadent_sync import (
     save,
     save_details,
     save_wellness,
+    sync_user,
     to_details_row,
     to_row,
     to_wellness_row,
@@ -253,6 +254,44 @@ def test_fetch_wellness_covers_today_and_the_days_before():
     today = date.today()
     rows = fetch_wellness(FakeGarmin(), 7, today)
     assert [r["date"] for r in rows] == [(today - timedelta(days=n)).isoformat() for n in range(8)]
+
+
+def test_sync_skips_a_run_whose_details_fail_and_still_marks_the_sync(monkeypatch, tmp_path):
+    class FakeGarmin:
+        def get_full_name(self):
+            return "Test"
+
+        def get_activities_by_date(self, start, end):
+            return [
+                activity(activityId=1, startTimeLocal=f"{end} 07:00:00"),
+                activity(activityId=2, startTimeLocal=f"{start} 07:00:00"),
+            ]
+
+        def get_hrv_data(self, day):
+            return None
+
+        def get_sleep_data(self, day):
+            return {}
+
+        def get_stats(self, day):
+            return {}
+
+        def get_activity_splits(self, activity_id):
+            if activity_id == "1":
+                raise RuntimeError("Garmin 500")
+
+        def get_activity_details(self, activity_id, maxchart):
+            return None
+
+    # Never the real token folder.
+    monkeypatch.setattr("cadent_sync.tokens_dir", lambda user_id: tmp_path)
+    monkeypatch.setattr("cadent_sync.login", lambda user_id: FakeGarmin())
+    conn = sqlite3.connect(":memory:")
+    assert sync_user(conn, "u1", 1, 0) == (2, 1)
+    assert conn.execute("SELECT activity_id FROM details").fetchall() == [("2",)]
+    assert conn.execute("SELECT COUNT(*) FROM syncs WHERE user_id = 'u1'").fetchone()[0] == 1
+    # The failed run is offered again next time.
+    assert missing_details(conn, "u1") == ["1"]
 
 
 def test_today_follows_the_users_time_zone_and_falls_back_to_the_servers():

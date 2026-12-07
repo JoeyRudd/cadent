@@ -164,8 +164,11 @@ const TOOLS: Tool[] = [
     annotations: edit,
     call: (args, today, userId) => {
       const from = dayArg(args, "from");
-      const current = currentPlan(userId, today);
-      if (current && runOn(current, from)?.lined_up) return { error: LINED_UP };
+      // The run now on `from`, or one Cadent lined up away from its planned day `from`.
+      const lined = currentPlan(userId, today)?.weeks.some((w) =>
+        w.sessions.some((s) => s.kind === "run" && s.lined_up && (s.date === from || s.planned_date === from)),
+      );
+      if (lined) return { error: LINED_UP };
       return tryMove(userId, from, dayArg(args, "to"));
     },
   },

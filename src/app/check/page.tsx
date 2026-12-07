@@ -17,11 +17,11 @@ export const metadata: Metadata = { title: "Plan check · Cadent" };
 
 type WeekFindings = { index: number; start: string; findings: Finding[] };
 
-export default function Check() {
+export default function Check({ searchParams }: PageProps<"/check">) {
   return (
     <main className="mx-auto max-w-md px-4 py-8">
       <Suspense fallback={<FindingsPlaceholder />}>
-        <Findings />
+        <Findings searchParams={searchParams} />
       </Suspense>
     </main>
   );
@@ -41,7 +41,9 @@ function FindingsPlaceholder() {
 }
 
 // Reads Garmin history from the database, so it renders per request instead of at build time.
-async function Findings() {
+// `?from=settings` when opened from Settings, so Back returns there; otherwise Back goes to Week.
+async function Findings({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { from } = await searchParams;
   await connection();
   const user = await verifySession();
   const current = changedPlan(user.id);
@@ -58,7 +60,11 @@ async function Findings() {
   return (
     <>
       <header className="flex items-center gap-3">
-        <BackLink href="/week" label="Back to Week" className={ICON_BUTTON}>
+        <BackLink
+          href={from === "settings" ? "/settings" : "/week"}
+          label={from === "settings" ? "Back to Settings" : "Back to Week"}
+          className={ICON_BUTTON}
+        >
           <Arrow />
         </BackLink>
         <div>
