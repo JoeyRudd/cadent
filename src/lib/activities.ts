@@ -6,6 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { joinDetails } from "./run";
+import { ensureScoped } from "./scope";
 import { isRun } from "./week";
 
 export type Activity = {
@@ -26,6 +27,7 @@ export function dbPath(): string {
 export function readTable<T>(table: string, fallback: T, read: (db: DatabaseSync) => T, file = dbPath()): T {
   // The database lives outside the build; don't let Turbopack trace the whole project for it.
   if (!existsSync(/*turbopackIgnore: true*/ file)) return fallback;
+  ensureScoped(file);
   // timeout: wait out the sync's brief write lock instead of failing the page.
   const db = new DatabaseSync(file, { readOnly: true, timeout: 5000 });
   try {
@@ -39,6 +41,7 @@ export function readTable<T>(table: string, fallback: T, read: (db: DatabaseSync
 /** `run` against the database after `schema` (CREATE TABLE IF NOT EXISTS ...), creating the file on first use. */
 export function writeTable<T>(schema: string, run: (db: DatabaseSync) => T, file = dbPath()): T {
   mkdirSync(/*turbopackIgnore: true*/ path.dirname(file), { recursive: true });
+  ensureScoped(file);
   // timeout: wait out the sync's brief write lock rather than fail the save.
   const db = new DatabaseSync(/*turbopackIgnore: true*/ file, { timeout: 5000 });
   try {
@@ -49,17 +52,17 @@ export function writeTable<T>(schema: string, run: (db: DatabaseSync) => T, file
   }
 }
 
-/** Activities dated `from` to `to`, inclusive. */
-export function activitiesBetween(from: string, to: string, file = dbPath()): Activity[] {
+/** The user's activities dated `from` to `to`, inclusive. */
+export function activitiesBetween(userId: string, from: string, to: string, file = dbPath()): Activity[] {
   return readTable(
     "activities",
     [],
     (db) =>
       db
         .prepare(
-          "SELECT id, date, type, distance_m, duration_s, avg_hr FROM activities WHERE date BETWEEN ? AND ? ORDER BY date",
+          "SELECT id, date, type, distance_m, duration_s, avg_hr FROM activities WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY date",
         )
-        .all(from, to) as Activity[],
+        .all(userId, from, to) as Activity[],
     file,
   );
 }
@@ -87,16 +90,18 @@ export type Details = { laps: Lap[]; points: Point[] };
 
 type Row = { activity_id: string; laps: string; points: string };
 
-/** Laps and samples for each id the sync has fetched them for, keyed by activity id. */
-export function detailsFor(ids: string[], file = dbPath()): Map<string, Details> {
+/** Laps and samples for each id the sync has fetched them for the user, keyed by activity id. */
+export function detailsFor(userId: string, ids: string[], file = dbPath()): Map<string, Details> {
   if (ids.length === 0) return new Map();
   return readTable(
     "details",
     new Map(),
     (db) => {
       const rows = db
-        .prepare(`SELECT activity_id, laps, points FROM details WHERE activity_id IN (${ids.map(() => "?").join(", ")})`)
-        .all(...ids) as Row[];
+        .prepare(
+          `SELECT activity_id, laps, points FROM details WHERE user_id = ? AND activity_id IN (${ids.map(() => "?").join(", ")})`,
+        )
+        .all(userId, ...ids) as Row[];
       return new Map(
         rows.map((row) => [
           row.activity_id,
@@ -127,9 +132,9 @@ export function detailsFor(ids: string[], file = dbPath()): Map<string, Details>
 }
 
 /** The day's runs' laps and samples as one run, or undefined when the sync hasn't fetched any. `activities` are that day's. */
-export function dayDetails(activities: Activity[], file = dbPath()): Details | undefined {
+export function dayDetails(userId: string, activities: Activity[], file = dbPath()): Details | undefined {
   const runs = activities.filter(isRun);
-  const found = detailsFor(runs.map((a) => a.id), file);
+  const found = detailsFor(userId, runs.map((a) => a.id), file);
   const details = runs.map((a) => found.get(a.id)).filter((d) => d !== undefined);
   return details.length > 0 ? joinDetails(details) : undefined;
 }

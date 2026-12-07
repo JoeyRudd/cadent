@@ -4,6 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { TABLES } from "./scope";
 import { readinessOn, wellnessBetween, type Wellness } from "./wellness";
 
 function night(date: string, overrides: Partial<Wellness> = {}): Wellness {
@@ -47,23 +48,24 @@ describe("wellnessBetween", () => {
   afterAll(() => rmSync(dir, { recursive: true }));
 
   it("is empty when the database or table doesn't exist", () => {
-    expect(wellnessBetween("2026-10-22", "2026-10-29", path.join(dir, "missing.db"))).toEqual([]);
+    expect(wellnessBetween("user-a", "2026-10-22", "2026-10-29", path.join(dir, "missing.db"))).toEqual([]);
     const file = path.join(dir, "empty.db");
     new DatabaseSync(file).close();
-    expect(wellnessBetween("2026-10-22", "2026-10-29", file)).toEqual([]);
+    expect(wellnessBetween("user-a", "2026-10-22", "2026-10-29", file)).toEqual([]);
   });
 
   it("reads wellness in the date range", () => {
     const file = path.join(dir, "cadent.db");
     const db = new DatabaseSync(file);
-    db.exec(`CREATE TABLE wellness (
-      date TEXT PRIMARY KEY, hrv_ms INTEGER, hrv_week_ms INTEGER, hrv_status TEXT, sleep_s INTEGER, rhr INTEGER
-    )`);
-    const insert = db.prepare("INSERT INTO wellness VALUES (?, ?, ?, ?, ?, ?)");
-    insert.run("2026-10-21", 50, 52, "BALANCED", 25000, 55);
-    insert.run("2026-10-29", 58, 55, "BALANCED", 26400, null);
+    db.exec(TABLES.wellness);
+    const insert = db.prepare("INSERT INTO wellness VALUES (?, ?, ?, ?, ?, ?, ?)");
+    insert.run("user-a", "2026-10-21", 50, 52, "BALANCED", 25000, 55);
+    insert.run("user-a", "2026-10-29", 58, 55, "BALANCED", 26400, null);
+    insert.run("user-b", "2026-10-29", 99, 99, "LOW", 100, 99);
     db.close();
 
-    expect(wellnessBetween("2026-10-22", "2026-10-29", file).map((w) => ({ ...w }))).toEqual([night("2026-10-29", { rhr: null })]);
+    expect(wellnessBetween("user-a", "2026-10-22", "2026-10-29", file).map((w) => ({ ...w }))).toEqual([
+      night("2026-10-29", { rhr: null }),
+    ]);
   });
 });

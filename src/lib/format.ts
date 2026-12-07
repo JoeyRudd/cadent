@@ -1,4 +1,4 @@
-// Display formatting. Everything else stays in metres and seconds.
+// Display formatting. Everything else stays in metres and seconds, and per kilometre.
 
 import type { Block, Extra, Run, RunType } from "./plan";
 import type { Week } from "./week";
@@ -17,9 +17,26 @@ export function runTypeLabel(type: RunType): string {
   return RUN_TYPE_LABELS[type];
 }
 
+/** Distances in kilometres or miles. */
+export type Units = "km" | "mi";
+/** What a run's headline number is: its time, or its distance. */
+export type Measure = "time" | "distance";
+export type Prefs = { units: Units; measure: Measure };
+/** The plan doc's way: runs by time, km as the backup. */
+export const DEFAULT_PREFS: Prefs = { units: "km", measure: "time" };
+export const UNITS: readonly Units[] = ["km", "mi"];
+export const MEASURES: readonly Measure[] = ["time", "distance"];
+
+const METRES: Record<Units, number> = { km: 1000, mi: 1609.344 };
+
 /** 5000 → "5.0" (km, one decimal). */
 export function km(metres: number): string {
   return (metres / 1000).toFixed(1);
+}
+
+/** 5000 → "5.0" in km, "3.1" in miles (one decimal). */
+export function dist(metres: number, units: Units = "km"): string {
+  return (metres / METRES[units]).toFixed(1);
 }
 
 /** 340 s/km → "5:40". */
@@ -28,10 +45,46 @@ export function pace(secondsPerKm: number): string {
   return `${Math.floor(secondsPerKm / 60)}:${seconds}`;
 }
 
+/** 340 s/km → "5:40" per km, "9:07" per mile. */
+export function paceIn(secondsPerKm: number, units: Units = "km"): string {
+  return pace(Math.round((secondsPerKm * METRES[units]) / 1000));
+}
+
+/** "/km" or "/mi". */
+export function perUnit(units: Units = "km"): string {
+  return `/${units}`;
+}
+
 /** A run's pace target: 405 → "~6:45 /km", [390, 420] → "6:30–7:00 /km". */
-export function paceTarget(target: NonNullable<Run["pace_s_per_km"]>): string {
-  if (typeof target === "number") return `~${pace(target)} /km`;
-  return `${pace(target[0])}–${pace(target[1])} /km`;
+export function paceTarget(target: NonNullable<Run["pace_s_per_km"]>, units: Units = "km"): string {
+  if (typeof target === "number") return `~${paceIn(target, units)} ${perUnit(units)}`;
+  return `${paceIn(target[0], units)}–${paceIn(target[1], units)} ${perUnit(units)}`;
+}
+
+/** A run's time the way the plan writes it: 3900 → "65 min", 6900 → "1:55 h". */
+export function runTime(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  return minutes < 90 ? `${minutes} min` : `${hoursMinutes(seconds)} h`;
+}
+
+/** 5000 → "5.0 km" or "3.1 mi". */
+export function distance(m: number, units: Units = "km"): string {
+  return `${dist(m, units)} ${units}`;
+}
+
+/** A run's headline number and unit, and its backup: "65" "min" "~10.0 km" by time, "10.0" "km" "65 min" by distance. */
+export function target(run: Run, prefs: Prefs = DEFAULT_PREFS): { value: string; unit: string; backup?: string } {
+  if (prefs.measure === "time" && run.duration_s !== undefined) {
+    const [value, unit] = runTime(run.duration_s).split(" ");
+    return { value, unit, backup: `~${distance(run.distance_m, prefs.units)}` };
+  }
+  return { value: dist(run.distance_m, prefs.units), unit: prefs.units, backup: run.duration_s !== undefined ? runTime(run.duration_s) : undefined };
+}
+
+/** A run's target on one line: "65 min" or "10.0 km". */
+export function targetText(run: Run, prefs: Prefs = DEFAULT_PREFS): string {
+  const { value, unit } = target(run, prefs);
+  return `${value} ${unit}`;
 }
 
 /** { strides, reps [4, 6], 20 s } → "Strides 4–6 × 20 s"; without reps → "20 s strides". */
@@ -48,7 +101,7 @@ export function duration(seconds: number): string {
   return seconds % 60 === 0 ? minutes : `${minutes} ${seconds % 60} s`;
 }
 
-/** 26400 s → "7:20" (hours and minutes, for sleep). */
+/** 26400 s → "7:20" (hours and minutes, for sleep and weekly time). */
 export function hoursMinutes(seconds: number): string {
   return pace(Math.round(seconds / 60));
 }
@@ -93,15 +146,15 @@ export function weekday(day: string): string {
 }
 
 /** One workout block as a name and a detail line, e.g. "Sub-threshold" / "4 × 6 min @ 5:40–5:55 /km, 1 min rest". */
-export function blockLabel(block: Block): { name: string; detail: string } {
+export function blockLabel(block: Block, units: Units = "km"): { name: string; detail: string } {
   let amount = "";
-  if (block.distance_m !== undefined) amount = `${km(block.distance_m)} km`;
+  if (block.distance_m !== undefined) amount = distance(block.distance_m, units);
   else if (block.duration_s !== undefined) amount = duration(block.duration_s);
 
   const parts: string[] = [];
   if (block.reps) parts.push(amount ? `${block.reps} × ${amount}` : `× ${block.reps}`);
   else if (amount) parts.push(amount);
-  if (block.pace_s_per_km) parts.push(`@ ${paceTarget(block.pace_s_per_km)}`);
+  if (block.pace_s_per_km) parts.push(`@ ${paceTarget(block.pace_s_per_km, units)}`);
   if (block.hr_ceiling) parts.push(`under ${block.hr_ceiling} bpm`);
 
   let detail = parts.join(" ");
@@ -110,21 +163,15 @@ export function blockLabel(block: Block): { name: string; detail: string } {
 }
 
 const SHORT_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
 
 /** "2026-10-26" → "Oct 26". */
 export function shortDate(day: string): string {
   return SHORT_DATE.format(new Date(day));
 }
 
-/** "2026-11-02" → "Nov". */
-export function monthShort(day: string): string {
-  return MONTH.format(new Date(day));
-}
-
 /** A run's time and pace on one line: "41:12 · 5:48 /km". */
-export function timeAndPace(duration_s: number, pace_s_per_km: number | null): string {
-  return pace_s_per_km === null ? clock(duration_s) : `${clock(duration_s)} · ${pace(pace_s_per_km)} /km`;
+export function timeAndPace(duration_s: number, pace_s_per_km: number | null, units: Units = "km"): string {
+  return pace_s_per_km === null ? clock(duration_s) : `${clock(duration_s)} · ${paceIn(pace_s_per_km, units)} ${perUnit(units)}`;
 }
 
 /** "2026-10-28" → "28". */
@@ -132,16 +179,44 @@ export function dayOfMonth(day: string): string {
   return String(Number(day.slice(8, 10)));
 }
 
-/** Where a week stands against the plan, in a few gentle words. */
+type WeekAmounts = Pick<Week, "planned_m" | "actual_m" | "planned_s" | "duration_s">;
+
+/** A week's done and planned amounts by prefs: running time, or distance. */
+function amounts(week: WeekAmounts, prefs: Prefs): { done: number; planned: number; byTime: boolean } {
+  const byTime = prefs.measure === "time";
+  return byTime
+    ? { done: week.duration_s, planned: week.planned_s, byTime }
+    : { done: week.actual_m, planned: week.planned_m, byTime };
+}
+
+/** The week's done and planned as shown, their unit, and how far along it is: "3:10" of "5:10" h, or "32.0" of "48.0" km. */
+export function weekTotals(
+  week: WeekAmounts,
+  prefs: Prefs = DEFAULT_PREFS,
+): { done: string; planned: string; unit: string; percent: number } {
+  const { done, planned, byTime } = amounts(week, prefs);
+  const show = (n: number) => (byTime ? hoursMinutes(n) : dist(n, prefs.units));
+  return {
+    done: show(done),
+    planned: show(planned),
+    unit: byTime ? "h" : prefs.units,
+    percent: planned > 0 ? Math.min(100, (done / planned) * 100) : 0,
+  };
+}
+
+/** Where a week stands against the plan, in a few gentle words, by time or by distance. */
 export function weekProgress(
-  week: Pick<Week, "start" | "end" | "planned_m" | "actual_m" | "runs_planned">,
+  week: Pick<Week, "start" | "end"> & WeekAmounts,
   today: string,
+  prefs: Prefs = DEFAULT_PREFS,
 ): string {
-  const toGo = week.planned_m - week.actual_m;
   if (week.start > today) return `Starts ${shortDayLabel(week.start)}`;
-  if (toGo <= 0) return "Week's distance done";
-  if (week.end < today) return `${km(toGo)} km under plan, that's fine`;
-  return `${km(toGo)} km to go`;
+  const { done, planned, byTime } = amounts(week, prefs);
+  const toGo = planned - done;
+  const amount = byTime ? hoursMinutes(Math.max(toGo, 0)) : distance(toGo, prefs.units);
+  if (toGo <= 0) return byTime ? "Week's time done" : "Week's distance done";
+  if (week.end < today) return `${amount} under plan, that's fine`;
+  return `${amount} to go`;
 }
 
 /** How far a week is from this one: "This week", "Last week", "3 weeks ago", "Next week", "In 3 weeks". Both are Mondays. */
@@ -153,8 +228,17 @@ export function weeksAway(start: string, thisWeek: string): string {
   return weeks < 0 ? `${-weeks} weeks ago` : `In ${weeks} weeks`;
 }
 
+/** How long ago `then` (an ISO time) was at `now`: "just now", "14 min ago", "3 h ago", "2 days ago". */
+export function ago(then: string, now: Date): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - new Date(then).getTime()) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return `${Math.floor(minutes / (24 * 60))} days ago`;
+}
+
 /** "Changed by Claude from 16.0 km" for a run whose distance Claude changed (changes.ts), otherwise undefined. */
-export function changedNote(run: Run): string | undefined {
+export function changedNote(run: Run, units: Units = "km"): string | undefined {
   if (run.planned_distance_m === undefined) return undefined;
-  return `Changed by Claude from ${km(run.planned_distance_m)} km`;
+  return `Changed by Claude from ${distance(run.planned_distance_m, units)}`;
 }

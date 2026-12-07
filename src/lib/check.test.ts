@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Activity } from "./activities";
 import { checkPlan, historyRange } from "./check";
-import { plan as realPlan, type Plan } from "./plan";
+import { shippedPlan as realPlan, type Plan } from "./plan";
 import { LONG_RUN_SPIKE } from "./rules";
 
 // One week whose only long run needs history to pass: 15 km against 8 km planned before it.

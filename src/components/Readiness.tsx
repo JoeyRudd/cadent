@@ -1,4 +1,3 @@
-import { Stat } from "@/components/Stat";
 import { hoursMinutes } from "@/lib/format";
 import type { HrvStatus, Readiness as ReadinessData } from "@/lib/wellness";
 
@@ -10,39 +9,29 @@ const BADGES: Record<HrvStatus, { label: string; className: string }> = {
   POOR: { label: "HRV poor", className: "bg-off-plan-soft text-off-plan" },
 };
 
-// Last night from Garmin: HRV, sleep and resting heart rate, each against its usual.
+// Last night from Garmin in two lines: the HRV verdict, then HRV, sleep and resting heart rate, each with its usual.
 export function Readiness({ readiness }: { readiness: ReadinessData }) {
   const { status, hrv_ms, hrv_week_ms, sleep_s, usual_sleep_s, rhr, usual_rhr } = readiness;
   const badge = status && BADGES[status];
+  const facts = [
+    hrv_ms !== null && `HRV ${hrv_ms} ms${hrv_week_ms !== null ? ` (avg ${hrv_week_ms})` : ""}`,
+    sleep_s !== null && `Sleep ${hoursMinutes(sleep_s)}${usual_sleep_s !== null ? ` (usual ${hoursMinutes(usual_sleep_s)})` : ""}`,
+    rhr !== null && `Resting HR ${rhr}${usual_rhr !== null ? ` (usual ${usual_rhr})` : ""}`,
+  ].filter((fact): fact is string => !!fact);
 
   return (
-    <section className="flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold">Readiness</h2>
-        {badge && (
-          <p className={`rounded-full px-2.5 py-1 text-sm font-semibold ${badge.className}`}>{badge.label}</p>
-        )}
+    <section className="flex flex-col gap-2 rounded-card border border-line bg-surface p-4.5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-semibold">Last night</h2>
+        {badge && <p className={`rounded-full px-2.5 py-1 text-sm font-semibold ${badge.className}`}>{badge.label}</p>}
       </div>
-
-      <div className="grid grid-cols-3 gap-3">
-        <Stat
-          value={hrv_ms === null ? null : String(hrv_ms)}
-          unit="ms"
-          label="Overnight HRV"
-          usual={hrv_week_ms === null ? null : `7-day avg ${hrv_week_ms}`}
-        />
-        <Stat
-          value={sleep_s === null ? null : hoursMinutes(sleep_s)}
-          label="Sleep"
-          usual={usual_sleep_s === null ? null : `usual ${hoursMinutes(usual_sleep_s)}`}
-        />
-        <Stat
-          value={rhr === null ? null : String(rhr)}
-          unit="bpm"
-          label="Resting HR"
-          usual={usual_rhr === null ? null : `usual ${usual_rhr}`}
-        />
-      </div>
+      {facts.length > 0 && (
+        <ul className="text-sm text-muted">
+          {facts.map((fact) => (
+            <li key={fact}>{fact}</li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import type { Activity } from "./activities";
-import { moveError, moveTargets, moveWarnings, saveMove, savedMoves, withMoves } from "./moves";
+import { autoMoves, moveError, moveTargets, moveWarnings, saveMove, savedMoves, withMoves } from "./moves";
 import { sessionsOn, type Plan, type Session } from "./plan";
 import { weekOf } from "./week";
 
@@ -113,11 +113,47 @@ describe("moveWarnings", () => {
 describe("saveMove", () => {
   it("saves, replaces and deletes a move", () => {
     const file = path.join(dir, "cadent.db");
-    expect(savedMoves(file)).toEqual({});
-    saveMove("2026-10-27", "2026-10-30", file);
-    saveMove("2026-10-27", "2026-10-26", file);
-    expect(savedMoves(file)).toEqual({ "2026-10-27": "2026-10-26" });
-    saveMove("2026-10-27", "2026-10-27", file);
-    expect(savedMoves(file)).toEqual({});
+    expect(savedMoves("user-a", file)).toEqual({});
+    saveMove("user-a", "2026-10-27", "2026-10-30", file);
+    saveMove("user-a", "2026-10-27", "2026-10-26", file);
+    expect(savedMoves("user-a", file)).toEqual({ "2026-10-27": "2026-10-26" });
+    expect(savedMoves("user-b", file)).toEqual({});
+    saveMove("user-a", "2026-10-27", "2026-10-27", file);
+    expect(savedMoves("user-a", file)).toEqual({});
+  });
+});
+
+describe("autoMoves", () => {
+  const ran = (...days: string[]) => days.map((d) => activity(d, 8000));
+
+  it("leaves a week run on schedule alone", () => {
+    expect(autoMoves(PLAN, ran("2026-10-27", "2026-10-28"), "2026-10-28")).toEqual({});
+  });
+
+  it("gives a run on an unplanned day the earliest run not yet done", () => {
+    // Monday instead of Tuesday: that's Run 1.
+    expect(autoMoves(PLAN, ran("2026-10-26"), "2026-10-27")).toEqual({ "2026-10-27": "2026-10-26" });
+    // Thursday skipped, run on Friday instead.
+    expect(autoMoves(PLAN, ran("2026-10-27", "2026-10-28", "2026-10-30"), "2026-10-31")).toEqual({ "2026-10-29": "2026-10-30" });
+  });
+
+  it("rolls a run not done forward, in order, to the next free day from today", () => {
+    // Today is Friday: Wednesday's tempo goes to today; Thursday's easy has nowhere left before the long run.
+    expect(autoMoves(PLAN, ran("2026-10-27"), "2026-10-30")).toEqual({ "2026-10-28": "2026-10-30" });
+  });
+
+  it("counts a run beyond the plan's as a bonus, and leaves past weeks and weeks to come as they are", () => {
+    const all = ran("2026-10-26", "2026-10-27", "2026-10-28", "2026-10-29", "2026-10-31", "2026-11-01");
+    expect(autoMoves(PLAN, all, "2026-11-01")).toEqual({});
+    expect(autoMoves(PLAN, [], "2026-11-05")).toEqual({});
+    expect(autoMoves(PLAN, [], "2026-10-20")).toEqual({});
+  });
+
+  it("keeps the plan's own day as planned_date when it lines up a run that was already moved", () => {
+    const moved = withMoves(PLAN, { "2026-10-27": "2026-10-30" });
+    const lined = withMoves(moved, { "2026-10-30": "2026-10-26" }, true);
+    expect(runOn(lined, "2026-10-26")).toMatchObject({ planned_date: "2026-10-27", lined_up: true });
+    // A move the runner made isn't marked: it can still be moved by hand.
+    expect(runOn(moved, "2026-10-30")?.lined_up).toBeUndefined();
   });
 });

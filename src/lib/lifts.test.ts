@@ -5,8 +5,11 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { saveLiftDay, savedLiftDays, withLifts } from "./lifts";
 import { moveWarnings, tryMove } from "./moves";
-import { plan as written, sessionsOn, type Plan, type Run } from "./plan";
+import { sessionsOn, type Plan, type Run } from "./plan";
+import { savePlan } from "./plans";
 import { addDays } from "./week";
+
+const USER = "user-a";
 
 const dir = mkdtempSync(path.join(tmpdir(), "cadent-lifts-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -50,40 +53,45 @@ describe("withLifts", () => {
     expect(withLifts(PLAN, { "2027-06-01": "Full-body" })).toEqual(PLAN);
   });
 
-  it("counts an added full-body lift for the rest-day rules", () => {
+  it("counts an added full-body lift for the rest-day rules, by either spelling", () => {
     expect(moveWarnings(PLAN, "2026-10-30")).toEqual([]);
-    expect(moveWarnings(withLifts(PLAN, { "2026-10-30": "Full-body" }), "2026-10-30")).toContain(
-      "The long run is the day after a full-body lift. The plan keeps those apart.",
-    );
+    for (const name of ["Full-body", "Full body"]) {
+      expect(moveWarnings(withLifts(PLAN, { "2026-10-30": name }), "2026-10-30")).toContain(
+        "The long run is the day after a full-body lift. The plan keeps those apart.",
+      );
+    }
   });
 });
 
 describe("saveLiftDay", () => {
   it("is empty before anything is marked", () => {
-    expect(savedLiftDays(path.join(dir, "missing.db"))).toEqual({});
+    expect(savedLiftDays(USER, path.join(dir, "missing.db"))).toEqual({});
   });
 
   it("saves, replaces, and deletes the row once a day is back to the plan's lift", () => {
     const file = path.join(dir, "cadent.db");
-    saveLiftDay("2026-10-29", "Upper body", undefined, file);
-    saveLiftDay("2026-10-26", null, "Full-body A", file);
-    expect(savedLiftDays(file)).toEqual({ "2026-10-29": "Upper body", "2026-10-26": null });
+    saveLiftDay(USER, "2026-10-29", "Upper body", undefined, file);
+    saveLiftDay(USER, "2026-10-26", null, "Full-body A", file);
+    expect(savedLiftDays(USER, file)).toEqual({ "2026-10-29": "Upper body", "2026-10-26": null });
+    // Another user's days are their own.
+    expect(savedLiftDays("user-b", file)).toEqual({});
 
-    saveLiftDay("2026-10-29", "Lower body", undefined, file);
-    saveLiftDay("2026-10-26", "Full-body A", "Full-body A", file);
-    saveLiftDay("2026-10-29", null, undefined, file);
-    expect(savedLiftDays(file)).toEqual({});
+    saveLiftDay(USER, "2026-10-29", "Lower body", undefined, file);
+    saveLiftDay(USER, "2026-10-26", "Full-body A", "Full-body A", file);
+    saveLiftDay(USER, "2026-10-29", null, undefined, file);
+    expect(savedLiftDays(USER, file)).toEqual({});
   });
 });
 
 describe("tryMove", () => {
   it("warns about a marked full-body lift the day before the long run's new day", () => {
-    // Against data/plan.json, since tryMove reads the plan as written: its first long run, a day earlier.
+    // The test plan's long run, a day earlier, with a full-body lift marked the day before that.
     const file = path.join(dir, "move.db");
-    const long = written.weeks[0].sessions.find((s): s is Run => s.kind === "run" && s.type === "long")!;
+    savePlan(USER, PLAN, file);
+    const long = PLAN.weeks[0].sessions.find((s): s is Run => s.kind === "run" && s.type === "long")!;
     const to = addDays(long.date, -1);
-    saveLiftDay(addDays(to, -1), "Full-body", null, file);
-    expect(tryMove(long.date, to, file)).toEqual({
+    saveLiftDay(USER, addDays(to, -1), "Full body", null, file);
+    expect(tryMove(USER, long.date, to, file)).toEqual({
       warnings: expect.arrayContaining(["The long run is the day after a full-body lift. The plan keeps those apart."]),
     });
   });

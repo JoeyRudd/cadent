@@ -102,7 +102,7 @@ function restDay(plan: Session[]): Finding[] {
 
 /** LONG_AFTER_FULL_BODY: no full-body lift on the day before a long run. */
 function longAfterFullBody(plan: Session[]): Finding[] {
-  const fullBodyDays = new Set(plan.filter((s) => s.kind === "lift" && s.name.startsWith("Full-body")).map((s) => s.date));
+  const fullBodyDays = new Set(plan.filter((s) => s.kind === "lift" && /^full[- ]body/i.test(s.name)).map((s) => s.date));
   return runsOf(plan)
     .filter((r) => r.type === "long" && fullBodyDays.has(addDays(r.date, -1)))
     .map((r) => ({

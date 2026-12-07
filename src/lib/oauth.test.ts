@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { checkAuthorize, claudeConnected, exchange, issueCode, registerClient, revokeAll, validToken, type Tokens } from "./oauth";
 
+const USER = "user-a";
 const dir = mkdtempSync(path.join(tmpdir(), "cadent-oauth-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -76,7 +77,7 @@ describe("checkAuthorize", () => {
 describe("exchange", () => {
   function tokens(file: string) {
     const { client_id } = register(file);
-    const code = issueCode(request(client_id), file);
+    const code = issueCode(USER, request(client_id), file);
     const result = exchange(
       form({ grant_type: "authorization_code", code, code_verifier: VERIFIER, client_id, redirect_uri: CALLBACK, resource: URLS.mcp }),
       URLS,
@@ -89,17 +90,18 @@ describe("exchange", () => {
     const file = fresh();
     const { result } = tokens(file);
     expect(result.token_type).toBe("Bearer");
-    expect(validToken(`Bearer ${result.access_token}`, file)).toBe(true);
-    expect(validToken(`Bearer ${result.refresh_token}`, file)).toBe(false);
-    expect(validToken("Bearer wrong", file)).toBe(false);
-    expect(validToken(null, file)).toBe(false);
-    expect(claudeConnected(file)).toBe(true);
+    expect(validToken(`Bearer ${result.access_token}`, file)).toBe(USER);
+    expect(validToken(`Bearer ${result.refresh_token}`, file)).toBeUndefined();
+    expect(validToken("Bearer wrong", file)).toBeUndefined();
+    expect(validToken(null, file)).toBeUndefined();
+    expect(claudeConnected(USER, file)).toBe(true);
+    expect(claudeConnected("user-b", file)).toBe(false);
   });
 
   it("spends a code on its first try, right or wrong", () => {
     const file = fresh();
     const { client_id } = register(file);
-    const code = issueCode(request(client_id), file);
+    const code = issueCode(USER, request(client_id), file);
     const base = { grant_type: "authorization_code", code, client_id, redirect_uri: CALLBACK };
     expect(exchange(form({ ...base, code_verifier: "wrong" }), URLS, file)).toMatchObject({ error: "invalid_grant" });
     expect(exchange(form({ ...base, code_verifier: VERIFIER }), URLS, file)).toMatchObject({ error: "invalid_grant" });
@@ -109,7 +111,7 @@ describe("exchange", () => {
     const file = fresh();
     const { client_id } = register(file);
     const other = register(file).client_id;
-    const code = issueCode(request(client_id), file);
+    const code = issueCode(USER, request(client_id), file);
     expect(
       exchange(form({ grant_type: "authorization_code", code, code_verifier: VERIFIER, client_id: other, redirect_uri: CALLBACK }), URLS, file),
     ).toMatchObject({ error: "invalid_grant" });
@@ -120,7 +122,7 @@ describe("exchange", () => {
     const { client_id, result } = tokens(file);
     const refresh = form({ grant_type: "refresh_token", refresh_token: result.refresh_token, client_id });
     const next = exchange(refresh, URLS, file) as Tokens;
-    expect(validToken(`Bearer ${next.access_token}`, file)).toBe(true);
+    expect(validToken(`Bearer ${next.access_token}`, file)).toBe(USER);
     expect(exchange(refresh, URLS, file)).toMatchObject({ error: "invalid_grant" });
   });
 
@@ -134,8 +136,33 @@ describe("exchange", () => {
   it("signs Claude out with revokeAll", () => {
     const file = fresh();
     const { result } = tokens(file);
-    revokeAll(file);
-    expect(validToken(`Bearer ${result.access_token}`, file)).toBe(false);
-    expect(claudeConnected(file)).toBe(false);
+    revokeAll(USER, file);
+    expect(validToken(`Bearer ${result.access_token}`, file)).toBeUndefined();
+    expect(claudeConnected(USER, file)).toBe(false);
+  });
+
+  it("leaves a client someone else is still approving when one signs Claude out", () => {
+    const file = fresh();
+    tokens(file);
+    const pending = register(file).client_id; // registered, no code or token yet
+    revokeAll(USER, file);
+    expect(checkAuthorize(request(pending), URLS, file)).toHaveProperty("client");
+  });
+
+  it("leaves another user's connection alone when one signs Claude out", () => {
+    const file = fresh();
+    const mine = tokens(file);
+    const { client_id } = register(file);
+    const code = issueCode("user-b", request(client_id), file);
+    const theirs = exchange(
+      form({ grant_type: "authorization_code", code, code_verifier: VERIFIER, client_id, redirect_uri: CALLBACK }),
+      URLS,
+      file,
+    ) as Tokens;
+    expect(validToken(`Bearer ${theirs.access_token}`, file)).toBe("user-b");
+    revokeAll(USER, file);
+    expect(validToken(`Bearer ${mine.result.access_token}`, file)).toBeUndefined();
+    expect(validToken(`Bearer ${theirs.access_token}`, file)).toBe("user-b");
+    expect(claudeConnected("user-b", file)).toBe(true);
   });
 });

@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { detailsFor, type Activity, type Point } from "./activities";
 import type { Plan, Run } from "./plan";
+import { TABLES } from "./scope";
 import { paceOf } from "./week";
 import { joinDetails, kmSplits, lapKinds, paceSeries, recentRuns, runDetail, runStats, zoneTime } from "./run";
 
@@ -41,10 +42,18 @@ function activity(overrides: Partial<Activity>): Activity {
 const TODAY = "2026-10-30";
 
 describe("runDetail", () => {
+  it("judges a day whose runs go by time on its time", () => {
+    const timed: Plan = { ...plan, weeks: [{ ...plan.weeks[0], sessions: [{ ...(plan.weeks[0].sessions[0] as Run), duration_s: 2400 }] }] };
+    const detail = runDetail(timed, [activity({ duration_s: 2700 })], "2026-10-27", TODAY);
+    expect(detail).toMatchObject({ planned_s: 2400, byTime: true, status: "over" });
+  });
+
   it("compares a recorded run with the plan", () => {
     expect(runDetail(plan, [activity({})], "2026-10-27", TODAY)).toEqual({
       run: plan.weeks[0].sessions[0],
       planned_m: 6000,
+      planned_s: 2340,
+      byTime: false,
       recorded: { distance_m: 6200, duration_s: 2480, pace_s_per_km: 400, avg_hr: 151 },
       status: "done",
       zone: [142, 158],
@@ -78,6 +87,8 @@ describe("runDetail", () => {
     expect(runDetail(plan, [], "2026-10-28", TODAY)).toEqual({
       run: plan.weeks[0].sessions[1],
       planned_m: 8000,
+      planned_s: 3120,
+      byTime: false,
       recorded: undefined,
       status: "missed",
       zone: undefined,
@@ -250,19 +261,21 @@ describe("detailsFor", () => {
   it("is empty before the sync has fetched any details", () => {
     const file = path.join(dir, "empty.db");
     new DatabaseSync(file).close();
-    expect(detailsFor(["a"], file).size).toBe(0);
+    expect(detailsFor("user-a", ["a"], file).size).toBe(0);
   });
 
   it("reads laps and samples by activity id", () => {
     const file = path.join(dir, "cadent.db");
     const db = new DatabaseSync(file);
-    db.exec("CREATE TABLE details (activity_id TEXT PRIMARY KEY, laps TEXT NOT NULL, points TEXT NOT NULL)");
-    const insert = db.prepare("INSERT INTO details VALUES (?, ?, ?)");
-    insert.run("a", "[[1000, 370, 148, 155, 4, 172]]", "[[5, 14, 121, 2.71, 80.0], [10, 28, null, null, null]]");
-    insert.run("b", "[]", "[]");
+    db.exec(TABLES.details);
+    const insert = db.prepare("INSERT INTO details VALUES (?, ?, ?, ?)");
+    insert.run("user-a", "a", "[[1000, 370, 148, 155, 4, 172]]", "[[5, 14, 121, 2.71, 80.0], [10, 28, null, null, null]]");
+    insert.run("user-a", "b", "[]", "[]");
+    insert.run("user-b", "c", "[]", "[]");
     db.close();
 
-    expect(detailsFor(["a", "c"], file)).toEqual(
+    // "c" is another user's: not found for user-a.
+    expect(detailsFor("user-a", ["a", "c"], file)).toEqual(
       new Map([
         [
           "a",

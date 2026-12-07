@@ -3,20 +3,14 @@
 
 import { dbPath, readTable, writeTable } from "./activities";
 import type { Lift, Plan } from "./plan";
+import { TABLES } from "./scope";
 import { addDays } from "./week";
 
-/** The kinds of lift a day can be marked with, named as in plan.json. "Full-body" keeps the plan's rest-day rules counting it. */
-export const LIFT_NAMES = ["Full-body", "Upper", "Lower"] as const;
+/** The kinds of lift a day can be marked with, named as in plan.json. "Full body" keeps the plan's rest-day rules counting it. */
+export const LIFT_NAMES = ["Full body", "Upper", "Legs"] as const;
 
 /** Day → its lift's name, or null for a day marked as no lift. */
 export type LiftDays = Record<string, string | null>;
-
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS lift_days (
-  date TEXT PRIMARY KEY,
-  name TEXT,
-  saved_at TEXT NOT NULL
-)`;
 
 /** The plan with each marked day's lifts replaced by the marked one, or by none. A day outside the plan is ignored. */
 export function withLifts(plan: Plan, days: LiftDays): Plan {
@@ -38,13 +32,13 @@ export function withLifts(plan: Plan, days: LiftDays): Plan {
   };
 }
 
-/** Every marked day. A missing file or table means nothing is marked. */
-export function savedLiftDays(file = dbPath()): LiftDays {
+/** Every day the user marked. A missing file or table means nothing is marked. */
+export function savedLiftDays(userId: string, file = dbPath()): LiftDays {
   return readTable(
     "lift_days",
     {},
     (db) => {
-      const rows = db.prepare("SELECT date, name FROM lift_days").all() as { date: string; name: string | null }[];
+      const rows = db.prepare("SELECT date, name FROM lift_days WHERE user_id = ?").all(userId) as { date: string; name: string | null }[];
       return Object.fromEntries(rows.map((r) => [r.date, r.name]));
     },
     file,
@@ -56,17 +50,23 @@ export function savedLiftDays(file = dbPath()): LiftDays {
  * that day, if any: marking the day back to it deletes the row, so the plan as written shows again.
  * Creates the file and table on first use.
  */
-export function saveLiftDay(date: string, name: string | null, plannedName: string | null = null, file = dbPath()): void {
+export function saveLiftDay(
+  userId: string,
+  date: string,
+  name: string | null,
+  plannedName: string | null = null,
+  file = dbPath(),
+): void {
   writeTable(
-    SCHEMA,
+    TABLES.lift_days,
     (db) => {
       if (name === plannedName) {
-        db.prepare("DELETE FROM lift_days WHERE date = ?").run(date);
+        db.prepare("DELETE FROM lift_days WHERE user_id = ? AND date = ?").run(userId, date);
       } else {
         db.prepare(
-          `INSERT INTO lift_days (date, name, saved_at) VALUES (?, ?, ?)
-           ON CONFLICT(date) DO UPDATE SET name = excluded.name, saved_at = excluded.saved_at`,
-        ).run(date, name, new Date().toISOString());
+          `INSERT INTO lift_days (user_id, date, name, saved_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id, date) DO UPDATE SET name = excluded.name, saved_at = excluded.saved_at`,
+        ).run(userId, date, name, new Date().toISOString());
       }
     },
     file,

@@ -2,7 +2,7 @@ services:
   cadent:
     build: .
     ports:
-      # Localhost only: phones reach it through `tailscale serve`, whose identity header guards Settings › Garmin.
+      # Localhost only: phones reach it through `tailscale serve` (or any reverse proxy); accounts guard the app.
       - "127.0.0.1:3000:3000"
     volumes:
       - cadent-data:/app/data
@@ -11,7 +11,10 @@ services:
       TZ: America/Toronto
       CADENT_DB: ${CADENT_DB:-/app/data/cadent.db}
       GARMINTOKENS: ${GARMINTOKENS:-/app/data/garmin-tokens}
-      CADENT_OWNER: ${CADENT_OWNER:-}
+      # Accounts (docs/home-server.md). Sessions can't be signed without the secret, so the app won't start without it.
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env (openssl rand -base64 32)}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-}
+      CADENT_SIGNUP: ${CADENT_SIGNUP:-}
       # The Claude connector (docs/home-server.md): off while either is empty.
       CADENT_URL: ${CADENT_URL:-}
       CADENT_PUBLIC_URL: ${CADENT_PUBLIC_URL:-}

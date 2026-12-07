@@ -272,7 +272,7 @@
         {
           "date": "2026-11-09",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2026-11-10",
@@ -289,7 +289,7 @@
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -299,12 +299,13 @@
             {
               "label": "sub-threshold",
               "reps": 4,
+              "duration_s": 420,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "duration_s": 420
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -315,7 +316,7 @@
         {
           "date": "2026-11-11",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -341,7 +342,7 @@
         {
           "date": "2026-11-14",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         }
       ]
@@ -354,7 +355,7 @@
         {
           "date": "2026-11-16",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2026-11-17",
@@ -371,7 +372,7 @@
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -381,12 +382,13 @@
             {
               "label": "sub-threshold",
               "reps": 3,
+              "duration_s": 600,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "duration_s": 600
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -397,7 +399,7 @@
         {
           "date": "2026-11-18",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -423,7 +425,7 @@
         {
           "date": "2026-11-21",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         }
       ]
@@ -436,24 +438,26 @@
         {
           "date": "2026-11-23",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2026-11-24",
           "kind": "run",
           "type": "easy",
           "distance_m": 9000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3600
         },
         {
           "date": "2026-11-25",
           "kind": "run",
           "type": "tempo",
           "distance_m": 10000,
+          "duration_s": 3900,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -462,13 +466,14 @@
             },
             {
               "label": "sub-threshold",
-              "reps": 4,
+              "reps": 3,
+              "duration_s": 600,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "duration_s": 480
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -479,7 +484,7 @@
         {
           "date": "2026-11-25",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -488,6 +493,7 @@
           "type": "easy",
           "distance_m": 9000,
           "zone": "z2",
+          "duration_s": 3600,
           "extras": [
             {
               "type": "strides",
@@ -500,12 +506,13 @@
           "kind": "run",
           "type": "long",
           "distance_m": 18000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 6900
         },
         {
           "date": "2026-11-28",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         }
       ]
@@ -518,33 +525,53 @@
         {
           "date": "2026-11-30",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper (light)"
         },
         {
           "date": "2026-12-01",
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700
         },
         {
           "date": "2026-12-02",
           "kind": "run",
-          "type": "easy",
+          "type": "tempo",
           "distance_m": 8000,
-          "zone": "z2",
-          "extras": [
+          "duration_s": 3300,
+          "blocks": [
             {
-              "type": "strides",
-              "reps": 4,
-              "duration_s": 20
+              "label": "warm-up",
+              "duration_s": 900,
+              "zone": "z2"
+            },
+            {
+              "label": "drills",
+              "duration_s": 300
+            },
+            {
+              "label": "sub-threshold",
+              "reps": 2,
+              "duration_s": 480,
+              "pace_s_per_km": [
+                340,
+                355
+              ],
+              "hr_ceiling": 175,
+              "recovery_s": 60
+            },
+            {
+              "label": "cool-down",
+              "zone": "z2"
             }
           ]
         },
         {
           "date": "2026-12-02",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs (light)",
           "after_run": true
         },
         {
@@ -552,19 +579,27 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700,
+          "extras": [
+            {
+              "type": "strides",
+              "duration_s": 20
+            }
+          ]
         },
         {
           "date": "2026-12-05",
           "kind": "run",
           "type": "long",
           "distance_m": 14000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 5400
         },
         {
           "date": "2026-12-05",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body (light)",
           "after_run": true
         }
       ]
@@ -577,24 +612,26 @@
         {
           "date": "2026-12-07",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2026-12-08",
           "kind": "run",
           "type": "easy",
           "distance_m": 10000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3900
         },
         {
           "date": "2026-12-09",
           "kind": "run",
           "type": "tempo",
           "distance_m": 10000,
+          "duration_s": 3900,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -604,12 +641,13 @@
             {
               "label": "sub-threshold",
               "reps": 3,
+              "duration_s": 660,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "duration_s": 720
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -620,7 +658,7 @@
         {
           "date": "2026-12-09",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -629,6 +667,7 @@
           "type": "easy",
           "distance_m": 10000,
           "zone": "z2",
+          "duration_s": 3900,
           "extras": [
             {
               "type": "strides",
@@ -641,12 +680,13 @@
           "kind": "run",
           "type": "long",
           "distance_m": 18000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 6900
         },
         {
           "date": "2026-12-12",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         }
       ]
@@ -659,24 +699,26 @@
         {
           "date": "2026-12-14",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2026-12-15",
           "kind": "run",
           "type": "easy",
           "distance_m": 10000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3900
         },
         {
           "date": "2026-12-16",
           "kind": "run",
           "type": "tempo",
           "distance_m": 11000,
+          "duration_s": 4200,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -685,13 +727,14 @@
             },
             {
               "label": "sub-threshold",
-              "reps": 5,
+              "reps": 3,
+              "duration_s": 660,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "duration_s": 480
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -702,7 +745,7 @@
         {
           "date": "2026-12-16",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -711,6 +754,7 @@
           "type": "easy",
           "distance_m": 10000,
           "zone": "z2",
+          "duration_s": 3900,
           "extras": [
             {
               "type": "strides",
@@ -723,12 +767,13 @@
           "kind": "run",
           "type": "long",
           "distance_m": 19000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 7500
         },
         {
           "date": "2026-12-19",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         }
       ]
@@ -741,24 +786,26 @@
         {
           "date": "2026-12-21",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2026-12-22",
           "kind": "run",
           "type": "easy",
           "distance_m": 10000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3900
         },
         {
           "date": "2026-12-23",
           "kind": "run",
           "type": "tempo",
           "distance_m": 11000,
+          "duration_s": 4200,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -767,13 +814,14 @@
             },
             {
               "label": "sub-threshold",
-              "reps": 4,
+              "reps": 3,
+              "duration_s": 720,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "duration_s": 600
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -784,7 +832,7 @@
         {
           "date": "2026-12-23",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -793,6 +841,7 @@
           "type": "easy",
           "distance_m": 10000,
           "zone": "z2",
+          "duration_s": 3900,
           "extras": [
             {
               "type": "strides",
@@ -805,12 +854,13 @@
           "kind": "run",
           "type": "long",
           "distance_m": 19000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 7500
         },
         {
           "date": "2026-12-26",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         }
       ]
@@ -823,33 +873,48 @@
         {
           "date": "2026-12-28",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper (light)"
         },
         {
           "date": "2026-12-29",
           "kind": "run",
           "type": "easy",
           "distance_m": 6000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2400
         },
         {
           "date": "2026-12-30",
           "kind": "run",
-          "type": "easy",
+          "type": "race",
           "distance_m": 8000,
-          "zone": "z2",
-          "extras": [
+          "blocks": [
             {
-              "type": "strides",
-              "reps": 4,
-              "duration_s": 20
+              "label": "warm-up",
+              "distance_m": 2000,
+              "zone": "z2"
+            },
+            {
+              "label": "drills"
+            },
+            {
+              "label": "strides",
+              "reps": 2
+            },
+            {
+              "label": "5K time trial",
+              "distance_m": 5000
+            },
+            {
+              "label": "cool-down",
+              "zone": "z2"
             }
           ]
         },
         {
           "date": "2026-12-30",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs (light)",
           "after_run": true
         },
         {
@@ -857,19 +922,21 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 6000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2400
         },
         {
           "date": "2027-01-02",
           "kind": "run",
           "type": "long",
           "distance_m": 15000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 6000
         },
         {
           "date": "2027-01-02",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body (light)",
           "after_run": true
         },
         {
@@ -877,7 +944,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 5000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2100
         }
       ]
     },
@@ -889,24 +957,26 @@
         {
           "date": "2027-01-04",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-01-05",
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700
         },
         {
           "date": "2027-01-06",
           "kind": "run",
           "type": "tempo",
           "distance_m": 10000,
+          "duration_s": 3900,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -915,13 +985,14 @@
             },
             {
               "label": "sub-threshold",
-              "reps": 5,
+              "reps": 3,
+              "duration_s": 720,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "duration_s": 480
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -932,7 +1003,7 @@
         {
           "date": "2027-01-06",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -941,6 +1012,7 @@
           "type": "easy",
           "distance_m": 8000,
           "zone": "z2",
+          "duration_s": 3300,
           "extras": [
             {
               "type": "strides",
@@ -954,19 +1026,12 @@
           "type": "long",
           "distance_m": 20000,
           "zone": "z2",
-          "blocks": [
-            {
-              "label": "easy, at most 2:10",
-              "distance_m": 20000,
-              "duration_s": 7800,
-              "zone": "z2"
-            }
-          ]
+          "duration_s": 7800
         },
         {
           "date": "2027-01-09",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -974,7 +1039,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700
         }
       ]
     },
@@ -986,24 +1052,26 @@
         {
           "date": "2027-01-11",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-01-12",
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         },
         {
           "date": "2027-01-13",
           "kind": "run",
           "type": "tempo",
           "distance_m": 10000,
+          "duration_s": 3900,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -1013,12 +1081,13 @@
             {
               "label": "sub-threshold",
               "reps": 7,
+              "duration_s": 360,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "distance_m": 1000
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -1029,7 +1098,7 @@
         {
           "date": "2027-01-13",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -1038,6 +1107,7 @@
           "type": "easy",
           "distance_m": 8000,
           "zone": "z2",
+          "duration_s": 3300,
           "extras": [
             {
               "type": "strides",
@@ -1050,12 +1120,13 @@
           "kind": "run",
           "type": "long",
           "distance_m": 20000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 7800
         },
         {
           "date": "2027-01-16",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -1063,7 +1134,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         }
       ]
     },
@@ -1075,24 +1147,26 @@
         {
           "date": "2027-01-18",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-01-19",
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         },
         {
           "date": "2027-01-20",
           "kind": "run",
           "type": "tempo",
           "distance_m": 11000,
+          "duration_s": 4200,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -1102,12 +1176,13 @@
             {
               "label": "sub-threshold",
               "reps": 4,
+              "duration_s": 600,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "duration_s": 600
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -1118,7 +1193,7 @@
         {
           "date": "2027-01-20",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -1127,6 +1202,7 @@
           "type": "easy",
           "distance_m": 9000,
           "zone": "z2",
+          "duration_s": 3600,
           "extras": [
             {
               "type": "strides",
@@ -1139,12 +1215,13 @@
           "kind": "run",
           "type": "long",
           "distance_m": 20000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 7800
         },
         {
           "date": "2027-01-23",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -1152,7 +1229,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         }
       ]
     },
@@ -1164,33 +1242,53 @@
         {
           "date": "2027-01-25",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper (light)"
         },
         {
           "date": "2027-01-26",
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700
         },
         {
           "date": "2027-01-27",
           "kind": "run",
-          "type": "easy",
+          "type": "tempo",
           "distance_m": 7000,
-          "zone": "z2",
-          "extras": [
+          "duration_s": 3000,
+          "blocks": [
             {
-              "type": "strides",
-              "reps": 4,
-              "duration_s": 20
+              "label": "warm-up",
+              "duration_s": 900,
+              "zone": "z2"
+            },
+            {
+              "label": "drills",
+              "duration_s": 300
+            },
+            {
+              "label": "sub-threshold",
+              "reps": 2,
+              "duration_s": 600,
+              "pace_s_per_km": [
+                340,
+                355
+              ],
+              "hr_ceiling": 175,
+              "recovery_s": 60
+            },
+            {
+              "label": "cool-down",
+              "zone": "z2"
             }
           ]
         },
         {
           "date": "2027-01-27",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs (light)",
           "after_run": true
         },
         {
@@ -1198,19 +1296,27 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700,
+          "extras": [
+            {
+              "type": "strides",
+              "duration_s": 20
+            }
+          ]
         },
         {
           "date": "2027-01-30",
           "kind": "run",
           "type": "long",
           "distance_m": 17000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 6600
         },
         {
           "date": "2027-01-30",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body (light)",
           "after_run": true
         },
         {
@@ -1218,7 +1324,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700
         }
       ]
     },
@@ -1230,24 +1337,26 @@
         {
           "date": "2027-02-01",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-02-02",
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         },
         {
           "date": "2027-02-03",
           "kind": "run",
           "type": "tempo",
           "distance_m": 11000,
+          "duration_s": 4200,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -1257,12 +1366,13 @@
             {
               "label": "sub-threshold",
               "reps": 3,
+              "duration_s": 900,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 120,
-              "duration_s": 900
+              "hr_ceiling": 175,
+              "recovery_s": 120
             },
             {
               "label": "cool-down",
@@ -1273,7 +1383,7 @@
         {
           "date": "2027-02-03",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -1282,6 +1392,7 @@
           "type": "easy",
           "distance_m": 9000,
           "zone": "z2",
+          "duration_s": 3600,
           "extras": [
             {
               "type": "strides",
@@ -1294,12 +1405,13 @@
           "kind": "run",
           "type": "long",
           "distance_m": 20000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 7800
         },
         {
           "date": "2027-02-06",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -1307,7 +1419,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         }
       ]
     },
@@ -1319,24 +1432,26 @@
         {
           "date": "2027-02-08",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-02-09",
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         },
         {
           "date": "2027-02-10",
           "kind": "run",
           "type": "tempo",
           "distance_m": 11000,
+          "duration_s": 4200,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -1346,12 +1461,13 @@
             {
               "label": "sub-threshold",
               "reps": 4,
+              "duration_s": 600,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "duration_s": 600
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -1362,7 +1478,7 @@
         {
           "date": "2027-02-10",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -1371,6 +1487,7 @@
           "type": "easy",
           "distance_m": 9000,
           "zone": "z2",
+          "duration_s": 3600,
           "extras": [
             {
               "type": "strides",
@@ -1384,15 +1501,16 @@
           "type": "long",
           "distance_m": 20000,
           "zone": "z2",
+          "duration_s": 7800,
           "blocks": [
             {
               "label": "easy",
-              "distance_m": 17000,
+              "duration_s": 6600,
               "zone": "z2"
             },
             {
               "label": "steady",
-              "distance_m": 3000,
+              "duration_s": 1200,
               "pace_s_per_km": [
                 350,
                 360
@@ -1403,7 +1521,7 @@
         {
           "date": "2027-02-13",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -1411,7 +1529,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 9000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3600
         }
       ]
     },
@@ -1423,24 +1542,26 @@
         {
           "date": "2027-02-15",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-02-16",
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         },
         {
           "date": "2027-02-17",
           "kind": "run",
           "type": "tempo",
           "distance_m": 11000,
+          "duration_s": 4200,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -1449,9 +1570,8 @@
             },
             {
               "label": "HM pace",
-              "hr_ceiling": 184,
+              "distance_m": 1500,
               "reps": 3,
-              "duration_s": 480,
               "recovery_s": 120
             },
             {
@@ -1463,7 +1583,7 @@
         {
           "date": "2027-02-17",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -1471,19 +1591,21 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 9000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3600
         },
         {
           "date": "2027-02-20",
           "kind": "run",
           "type": "long",
           "distance_m": 20000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 7800
         },
         {
           "date": "2027-02-20",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -1492,6 +1614,7 @@
           "type": "easy",
           "distance_m": 9000,
           "zone": "z2",
+          "duration_s": 3600,
           "extras": [
             {
               "type": "strides",
@@ -1509,26 +1632,28 @@
         {
           "date": "2027-02-22",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper (light)"
         },
         {
           "date": "2027-02-23",
           "kind": "run",
           "type": "easy",
           "distance_m": 6000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2400
         },
         {
           "date": "2027-02-24",
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700
         },
         {
           "date": "2027-02-24",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs (light)",
           "after_run": true
         },
         {
@@ -1536,7 +1661,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700
         },
         {
           "date": "2027-02-27",
@@ -1545,15 +1671,31 @@
           "distance_m": 15000,
           "blocks": [
             {
+              "label": "warm-up",
+              "distance_m": 2000,
+              "zone": "z2"
+            },
+            {
+              "label": "drills"
+            },
+            {
+              "label": "strides",
+              "reps": 2
+            },
+            {
               "label": "10K time trial or race",
               "distance_m": 10000
+            },
+            {
+              "label": "cool-down",
+              "zone": "z2"
             }
           ]
         },
         {
           "date": "2027-02-27",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body (light)",
           "after_run": true
         },
         {
@@ -1561,7 +1703,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700
         }
       ]
     },
@@ -1573,24 +1716,26 @@
         {
           "date": "2027-03-01",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-03-02",
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700
         },
         {
           "date": "2027-03-03",
           "kind": "run",
           "type": "tempo",
           "distance_m": 11000,
+          "duration_s": 4200,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -1599,9 +1744,8 @@
             },
             {
               "label": "HM pace",
-              "hr_ceiling": 184,
+              "distance_m": 2500,
               "reps": 2,
-              "duration_s": 720,
               "recovery_s": 180
             },
             {
@@ -1613,7 +1757,7 @@
         {
           "date": "2027-03-03",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -1621,19 +1765,21 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 9000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3600
         },
         {
           "date": "2027-03-06",
           "kind": "run",
           "type": "long",
           "distance_m": 20000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 7800
         },
         {
           "date": "2027-03-06",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -1642,6 +1788,7 @@
           "type": "easy",
           "distance_m": 10000,
           "zone": "z2",
+          "duration_s": 3900,
           "extras": [
             {
               "type": "strides",
@@ -1659,24 +1806,26 @@
         {
           "date": "2027-03-08",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-03-09",
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         },
         {
           "date": "2027-03-10",
           "kind": "run",
           "type": "tempo",
           "distance_m": 12000,
+          "duration_s": 4500,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -1686,12 +1835,13 @@
             {
               "label": "sub-threshold",
               "reps": 5,
+              "duration_s": 480,
               "pace_s_per_km": [
                 340,
                 355
               ],
-              "recovery_s": 60,
-              "duration_s": 480
+              "hr_ceiling": 175,
+              "recovery_s": 60
             },
             {
               "label": "cool-down",
@@ -1702,7 +1852,7 @@
         {
           "date": "2027-03-10",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -1710,19 +1860,21 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 10000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3900
         },
         {
           "date": "2027-03-13",
           "kind": "run",
           "type": "long",
           "distance_m": 20000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 7800
         },
         {
           "date": "2027-03-13",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -1730,7 +1882,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 10000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3900
         }
       ]
     },
@@ -1742,24 +1895,26 @@
         {
           "date": "2027-03-15",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-03-16",
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         },
         {
           "date": "2027-03-17",
           "kind": "run",
           "type": "tempo",
           "distance_m": 12000,
+          "duration_s": 4500,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -1768,8 +1923,7 @@
             },
             {
               "label": "HM pace",
-              "hr_ceiling": 184,
-              "duration_s": 1500
+              "distance_m": 5000
             },
             {
               "label": "cool-down",
@@ -1780,7 +1934,7 @@
         {
           "date": "2027-03-17",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -1788,19 +1942,21 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 10000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3900
         },
         {
           "date": "2027-03-20",
           "kind": "run",
           "type": "long",
           "distance_m": 20000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 7800
         },
         {
           "date": "2027-03-20",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -1809,6 +1965,7 @@
           "type": "easy",
           "distance_m": 10000,
           "zone": "z2",
+          "duration_s": 3900,
           "extras": [
             {
               "type": "strides",
@@ -1826,33 +1983,53 @@
         {
           "date": "2027-03-22",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper (light)"
         },
         {
           "date": "2027-03-23",
           "kind": "run",
           "type": "easy",
           "distance_m": 6000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2400
         },
         {
           "date": "2027-03-24",
           "kind": "run",
-          "type": "easy",
+          "type": "tempo",
           "distance_m": 8000,
-          "zone": "z2",
-          "extras": [
+          "duration_s": 3300,
+          "blocks": [
             {
-              "type": "strides",
-              "reps": 4,
-              "duration_s": 20
+              "label": "warm-up",
+              "duration_s": 900,
+              "zone": "z2"
+            },
+            {
+              "label": "drills",
+              "duration_s": 300
+            },
+            {
+              "label": "sub-threshold",
+              "reps": 2,
+              "duration_s": 600,
+              "pace_s_per_km": [
+                340,
+                355
+              ],
+              "hr_ceiling": 175,
+              "recovery_s": 60
+            },
+            {
+              "label": "cool-down",
+              "zone": "z2"
             }
           ]
         },
         {
           "date": "2027-03-24",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs (light)",
           "after_run": true
         },
         {
@@ -1860,19 +2037,27 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300,
+          "extras": [
+            {
+              "type": "strides",
+              "duration_s": 20
+            }
+          ]
         },
         {
           "date": "2027-03-27",
           "kind": "run",
           "type": "long",
           "distance_m": 17000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 6600
         },
         {
           "date": "2027-03-27",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body (light)",
           "after_run": true
         },
         {
@@ -1880,7 +2065,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 9000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3600
         }
       ]
     },
@@ -1892,24 +2078,26 @@
         {
           "date": "2027-03-29",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-03-30",
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         },
         {
           "date": "2027-03-31",
           "kind": "run",
           "type": "tempo",
           "distance_m": 12000,
+          "duration_s": 4500,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -1918,9 +2106,9 @@
             },
             {
               "label": "HM pace",
-              "hr_ceiling": 184,
+              "distance_m": 3000,
               "reps": 2,
-              "duration_s": 900
+              "recovery_s": 180
             },
             {
               "label": "cool-down",
@@ -1931,7 +2119,7 @@
         {
           "date": "2027-03-31",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -1939,7 +2127,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 10000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3900
         },
         {
           "date": "2027-04-03",
@@ -1947,23 +2136,23 @@
           "type": "long",
           "distance_m": 20000,
           "zone": "z2",
+          "duration_s": 7560,
           "blocks": [
             {
               "label": "easy",
-              "distance_m": 17000,
+              "duration_s": 6600,
               "zone": "z2"
             },
             {
               "label": "HM pace",
-              "distance_m": 3000,
-              "hr_ceiling": 184
+              "distance_m": 3000
             }
           ]
         },
         {
           "date": "2027-04-03",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -1972,6 +2161,7 @@
           "type": "easy",
           "distance_m": 10000,
           "zone": "z2",
+          "duration_s": 3900,
           "extras": [
             {
               "type": "strides",
@@ -1989,24 +2179,26 @@
         {
           "date": "2027-04-05",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper"
         },
         {
           "date": "2027-04-06",
           "kind": "run",
           "type": "easy",
           "distance_m": 8000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3300
         },
         {
           "date": "2027-04-07",
           "kind": "run",
           "type": "tempo",
           "distance_m": 12000,
+          "duration_s": 4500,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -2015,8 +2207,7 @@
             },
             {
               "label": "HM pace",
-              "hr_ceiling": 184,
-              "duration_s": 1800
+              "distance_m": 6000
             },
             {
               "label": "cool-down",
@@ -2027,7 +2218,7 @@
         {
           "date": "2027-04-07",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs",
           "after_run": true
         },
         {
@@ -2035,19 +2226,21 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 10000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 3900
         },
         {
           "date": "2027-04-10",
           "kind": "run",
           "type": "long",
           "distance_m": 20000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 7800
         },
         {
           "date": "2027-04-10",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body",
           "after_run": true
         },
         {
@@ -2056,6 +2249,7 @@
           "type": "easy",
           "distance_m": 10000,
           "zone": "z2",
+          "duration_s": 3900,
           "extras": [
             {
               "type": "strides",
@@ -2069,29 +2263,30 @@
       "index": 41,
       "start": "2027-04-12",
       "cutback": false,
-      "phase": "taper",
       "sessions": [
         {
           "date": "2027-04-12",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper (light)"
         },
         {
           "date": "2027-04-13",
           "kind": "run",
           "type": "easy",
           "distance_m": 6000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2400
         },
         {
           "date": "2027-04-14",
           "kind": "run",
           "type": "tempo",
           "distance_m": 9000,
+          "duration_s": 3300,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -2100,9 +2295,8 @@
             },
             {
               "label": "HM pace",
-              "hr_ceiling": 184,
-              "reps": 2,
-              "duration_s": 600
+              "distance_m": 2000,
+              "reps": 2
             },
             {
               "label": "cool-down",
@@ -2113,7 +2307,7 @@
         {
           "date": "2027-04-14",
           "kind": "lift",
-          "name": "Full-body B",
+          "name": "Legs (light)",
           "after_run": true
         },
         {
@@ -2121,19 +2315,21 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 7000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2700
         },
         {
           "date": "2027-04-17",
           "kind": "run",
           "type": "long",
           "distance_m": 17000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 6600
         },
         {
           "date": "2027-04-17",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body (light)",
           "after_run": true
         },
         {
@@ -2142,6 +2338,7 @@
           "type": "easy",
           "distance_m": 6000,
           "zone": "z2",
+          "duration_s": 2400,
           "extras": [
             {
               "type": "strides",
@@ -2149,35 +2346,37 @@
             }
           ]
         }
-      ]
+      ],
+      "phase": "taper"
     },
     {
       "index": 42,
       "start": "2027-04-19",
       "cutback": false,
-      "phase": "taper",
       "sessions": [
         {
           "date": "2027-04-19",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Upper (light)"
         },
         {
           "date": "2027-04-20",
           "kind": "run",
           "type": "easy",
           "distance_m": 6000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2400
         },
         {
           "date": "2027-04-21",
           "kind": "run",
           "type": "tempo",
           "distance_m": 8000,
+          "duration_s": 3000,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -2186,9 +2385,8 @@
             },
             {
               "label": "HM pace",
-              "hr_ceiling": 184,
-              "reps": 3,
-              "duration_s": 300
+              "distance_m": 1000,
+              "reps": 3
             },
             {
               "label": "cool-down",
@@ -2201,19 +2399,21 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 5000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2100
         },
         {
           "date": "2027-04-24",
           "kind": "run",
           "type": "long",
           "distance_m": 13000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 5100
         },
         {
           "date": "2027-04-24",
           "kind": "lift",
-          "name": "Upper",
+          "name": "Full body (light)",
           "after_run": true
         },
         {
@@ -2222,6 +2422,7 @@
           "type": "easy",
           "distance_m": 6000,
           "zone": "z2",
+          "duration_s": 2400,
           "extras": [
             {
               "type": "strides",
@@ -2229,7 +2430,8 @@
             }
           ]
         }
-      ]
+      ],
+      "phase": "taper"
     },
     {
       "index": 43,
@@ -2240,24 +2442,26 @@
         {
           "date": "2027-04-26",
           "kind": "lift",
-          "name": "Full-body A"
+          "name": "Full body (light)"
         },
         {
           "date": "2027-04-27",
           "kind": "run",
           "type": "easy",
           "distance_m": 5000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2100
         },
         {
           "date": "2027-04-28",
           "kind": "run",
           "type": "tempo",
           "distance_m": 6000,
+          "duration_s": 2400,
           "blocks": [
             {
               "label": "warm-up",
-              "distance_m": 2000,
+              "duration_s": 900,
               "zone": "z2"
             },
             {
@@ -2266,9 +2470,8 @@
             },
             {
               "label": "HM pace",
-              "hr_ceiling": 184,
-              "reps": 2,
-              "distance_m": 1000
+              "distance_m": 1000,
+              "reps": 2
             },
             {
               "label": "cool-down",
@@ -2281,7 +2484,8 @@
           "kind": "run",
           "type": "easy",
           "distance_m": 5000,
-          "zone": "z2"
+          "zone": "z2",
+          "duration_s": 2100
         },
         {
           "date": "2027-05-01",

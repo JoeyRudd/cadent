@@ -2,20 +2,26 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { BackLink } from "@/components/BackLink";
+import { Arrow } from "@/components/Chevron";
+import { ICON_BUTTON } from "@/components/iconButton";
+import { NoPlan } from "@/components/NoPlan";
 import { changedPlan } from "@/lib/changes";
 import { checkPlan } from "@/lib/check";
-import { dayLabel } from "@/lib/format";
+import { dayLabel, shortDate } from "@/lib/format";
 import type { Finding } from "@/lib/rules";
+import { verifySession } from "@/lib/session";
+import { addDays } from "@/lib/week";
 
 export const metadata: Metadata = { title: "Plan check · Cadent" };
 
 type WeekFindings = { index: number; start: string; findings: Finding[] };
 
-export default function Check() {
+export default function Check({ searchParams }: PageProps<"/check">) {
   return (
     <main className="mx-auto max-w-md px-4 py-8">
       <Suspense fallback={<FindingsPlaceholder />}>
-        <Findings />
+        <Findings searchParams={searchParams} />
       </Suspense>
     </main>
   );
@@ -35,9 +41,14 @@ function FindingsPlaceholder() {
 }
 
 // Reads Garmin history from the database, so it renders per request instead of at build time.
-async function Findings() {
+// `?from=settings` when opened from Settings, so Back returns there; otherwise Back goes to Week.
+async function Findings({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { from } = await searchParams;
   await connection();
-  const { plan, history } = changedPlan();
+  const user = await verifySession();
+  const current = changedPlan(user.id);
+  if (!current) return <NoPlan />;
+  const { plan, history } = current;
   const findings = checkPlan(plan, history);
   const weeks = plan.weeks
     .map((week) => {
@@ -48,8 +59,19 @@ async function Findings() {
 
   return (
     <>
-      <p className="text-muted">Plan check</p>
-      <h1 className="mt-1 text-2xl font-semibold">{plan.name}</h1>
+      <header className="flex items-center gap-3">
+        <BackLink
+          href={from === "settings" ? "/settings" : "/week"}
+          label={from === "settings" ? "Back to Settings" : "Back to Week"}
+          className={ICON_BUTTON}
+        >
+          <Arrow />
+        </BackLink>
+        <div>
+          <p className="text-sm text-muted">Plan check</p>
+          <h1 className="text-2xl font-semibold">{plan.name}</h1>
+        </div>
+      </header>
 
       <div className="mt-6 space-y-4">
         <Summary findings={findings} />
@@ -124,11 +146,7 @@ function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-/** "2026-10-19" → "Oct 19 – Oct 25" (plan dates are UTC midnight, like format.ts). */
+/** "2026-10-19" → "Oct 19 to Oct 25". */
 function weekRange(start: string): string {
-  const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  const first = new Date(start);
-  const last = new Date(first);
-  last.setUTCDate(first.getUTCDate() + 6);
-  return `${format.format(first)} – ${format.format(last)}`;
+  return `${shortDate(start)} to ${shortDate(addDays(start, 6))}`;
 }

@@ -1,6 +1,7 @@
 // Claude's connector endpoint (lib/mcp.ts). Reached from the internet through Tailscale Funnel, so
 // every request needs an access token from lib/oauth.ts.
 
+import { timeZoneOf } from "@/lib/auth";
 import { handle } from "@/lib/mcp";
 import { connectorUrls, validToken } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
@@ -8,7 +9,8 @@ import { localDate } from "@/lib/plan";
 export async function POST(request: Request) {
   const urls = connectorUrls();
   if (!urls) return new Response(null, { status: 404 });
-  if (!validToken(request.headers.get("authorization"))) {
+  const userId = validToken(request.headers.get("authorization"));
+  if (!userId) {
     return new Response(null, {
       status: 401,
       headers: { "WWW-Authenticate": `Bearer resource_metadata="${urls.issuer}/.well-known/oauth-protected-resource"` },
@@ -23,7 +25,7 @@ export async function POST(request: Request) {
   if (typeof message !== "object" || message === null || Array.isArray(message)) {
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Send one JSON-RPC message." } }, { status: 400 });
   }
-  const reply = handle(message, localDate(new Date()));
+  const reply = handle(message, localDate(new Date(), await timeZoneOf(userId)), userId);
   return reply ? Response.json(reply) : new Response(null, { status: 202 });
 }
 
