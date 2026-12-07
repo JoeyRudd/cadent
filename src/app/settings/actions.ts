@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 
 import { auth } from "@/lib/auth";
 import { connectGarmin, disconnectGarmin, type ConnectState } from "@/lib/garmin";
+import { MEASURES, UNITS, type Measure, type Units } from "@/lib/format";
 import { isTimeZone } from "@/lib/plan";
 import { importPlan } from "@/lib/plans";
 import { verifySession } from "@/lib/session";
@@ -66,5 +67,18 @@ export async function saveTimeZone(form: FormData): Promise<void> {
   const timeZone = form.get("timeZone");
   if (typeof timeZone !== "string" || !isTimeZone(timeZone)) return;
   await (await auth()).api.updateUser({ body: { timeZone }, headers: await headers() });
+  refresh();
+}
+
+/** Saves km or miles, or time or distance first: whichever one of the two the form sends. */
+export async function savePrefs(form: FormData): Promise<void> {
+  await verifySession();
+  const units = form.get("units");
+  const measure = form.get("measure");
+  let body: { units: Units } | { measure: Measure };
+  if (UNITS.includes(units as Units)) body = { units: units as Units };
+  else if (MEASURES.includes(measure as Measure)) body = { measure: measure as Measure };
+  else return;
+  await (await auth()).api.updateUser({ body, headers: await headers() });
   refresh();
 }

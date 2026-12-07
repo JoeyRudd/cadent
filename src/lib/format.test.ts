@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   ago,
   blockLabel,
+  dist,
+  paceIn,
+  runTime,
+  target,
   clock,
   dayLabel,
   dayOfMonth,
@@ -96,12 +100,20 @@ describe("week helpers", () => {
     expect(dayOfMonth("2026-10-28")).toBe("28");
   });
 
-  it("says where a week stands", () => {
-    const week = { start: "2026-10-26", end: "2026-11-01", planned_m: 38000, actual_m: 23400, runs_planned: 4 };
-    expect(weekProgress(week, "2026-10-29")).toBe("14.6 km to go");
-    expect(weekProgress({ ...week, actual_m: 38000 }, "2026-10-29")).toBe("Week's distance done");
-    expect(weekProgress(week, "2026-11-03")).toBe("14.6 km under plan, that's fine");
-    expect(weekProgress({ ...week, actual_m: 0 }, "2026-10-20")).toBe("Starts Mon, Oct 26");
+  it("says where a week stands, by distance", () => {
+    const week = { start: "2026-10-26", end: "2026-11-01", planned_m: 38000, actual_m: 23400, planned_s: 0, duration_s: 0 };
+    const byKm = { units: "km", measure: "distance" } as const;
+    expect(weekProgress(week, "2026-10-29", byKm)).toBe("14.6 km to go");
+    expect(weekProgress({ ...week, actual_m: 38000 }, "2026-10-29", byKm)).toBe("Week's distance done");
+    expect(weekProgress(week, "2026-11-03", byKm)).toBe("14.6 km under plan, that's fine");
+    expect(weekProgress({ ...week, actual_m: 0 }, "2026-10-20", byKm)).toBe("Starts Mon, Oct 26");
+    expect(weekProgress(week, "2026-10-29", { units: "mi", measure: "distance" })).toBe("9.1 mi to go");
+  });
+
+  it("says where a week stands, by time", () => {
+    const week = { start: "2026-10-26", end: "2026-11-01", planned_m: 0, actual_m: 0, planned_s: 18600, duration_s: 13800 };
+    expect(weekProgress(week, "2026-10-29")).toBe("1:20 to go");
+    expect(weekProgress({ ...week, duration_s: 18600 }, "2026-10-29")).toBe("Week's time done");
   });
 
   it("says how far a week is from this one", () => {
@@ -121,5 +133,27 @@ describe("ago", () => {
     expect(ago("2026-12-07T14:46:00+00:00", now)).toBe("14 min ago");
     expect(ago("2026-12-07T12:00:00+00:00", now)).toBe("3 h ago");
     expect(ago("2026-12-04T15:00:00+00:00", now)).toBe("3 days ago");
+  });
+});
+
+describe("units and time", () => {
+  it("shows distance and pace in km or miles", () => {
+    expect(dist(10000)).toBe("10.0");
+    expect(dist(10000, "mi")).toBe("6.2");
+    expect(paceIn(340)).toBe("5:40");
+    expect(paceIn(340, "mi")).toBe("9:07");
+  });
+
+  it("writes run times the way the plan does", () => {
+    expect(runTime(3900)).toBe("65 min");
+    expect(runTime(6900)).toBe("1:55 h");
+  });
+
+  it("leads with time for a run that goes by time, unless distance is chosen", () => {
+    const run = { date: "2026-12-08", kind: "run", type: "easy", distance_m: 10000, duration_s: 3900 } as const;
+    expect(target(run)).toEqual({ value: "65", unit: "min", backup: "~10.0 km" });
+    expect(target(run, { units: "mi", measure: "distance" })).toEqual({ value: "6.2", unit: "mi", backup: "65 min" });
+    const trial = { date: "2026-12-30", kind: "run", type: "race", distance_m: 8000 } as const;
+    expect(target(trial)).toEqual({ value: "8.0", unit: "km", backup: undefined });
   });
 });

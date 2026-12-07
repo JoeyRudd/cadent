@@ -14,7 +14,7 @@ vi.mock("next/cache", () => ({ refresh: () => {} }));
 const { syncNow } = await import("./actions");
 const { allow, disconnectClaude } = await import("./connect/actions");
 const { moveRun, moveRunFor, saveCheckInFor } = await import("./run/[date]/actions");
-const { connect, disconnect, importPlanFrom, saveTimeZone } = await import("./settings/actions");
+const { connect, disconnect, importPlanFrom, savePrefs, saveTimeZone } = await import("./settings/actions");
 
 const form = new FormData();
 
@@ -30,6 +30,7 @@ const GUARDED: Record<string, () => Promise<unknown>> = {
   disconnect: () => disconnect(),
   importPlanFrom: () => importPlanFrom({}, form),
   saveTimeZone: () => saveTimeZone(form),
+  savePrefs: () => savePrefs(form),
 };
 
 describe("server actions", () => {

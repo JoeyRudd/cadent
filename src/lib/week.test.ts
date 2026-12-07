@@ -231,3 +231,22 @@ describe("lifts", () => {
     expect(week).toMatchObject({ lifts_planned: 1, lifts_done: 1, actual_m: 5000 });
   });
 });
+
+describe("runs that go by time", () => {
+  const timed: Plan = {
+    ...plan,
+    weeks: [{ ...plan.weeks[0], sessions: [{ date: "2026-10-27", kind: "run", type: "easy", distance_m: 10000, duration_s: 3900 }] }],
+  };
+
+  it("are judged on moving time, so a slow day covering less ground is still done", () => {
+    const slow = { ...activity("2026-10-27", 8500), duration_s: 3850 };
+    const day = weekOf(timed, [slow], "2026-10-28")!.days[1];
+    expect(day).toMatchObject({ planned_m: 10000, planned_s: 3900, status: "done" });
+    const cut = { ...activity("2026-10-27", 8500), duration_s: 3000 };
+    expect(weekOf(timed, [cut], "2026-10-28")!.days[1].status).toBe("short");
+  });
+
+  it("estimate a distance run's time at its pace, or 6:30 /km", () => {
+    expect(weekOf(plan, [], "2026-10-26")!.days[1].planned_s).toBe(1950);
+  });
+});

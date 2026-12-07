@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AppearancePicker } from "@/components/AppearancePicker";
+import { ChoicePicker } from "@/components/ChoicePicker";
 import { BackLink } from "@/components/BackLink";
 import { ClaudeConnect } from "@/components/ClaudeConnect";
 import { GarminConnect } from "@/components/GarminConnect";
@@ -14,7 +15,7 @@ import { getPlan } from "@/lib/plans";
 import { verifySession } from "@/lib/session";
 
 import { signOut } from "../login/actions";
-import { saveTimeZone } from "./actions";
+import { savePrefs, saveTimeZone } from "./actions";
 
 export default function Settings() {
   return (
@@ -45,6 +46,10 @@ export default function Settings() {
         <AppearancePicker />
       </section>
 
+      <Suspense fallback={<div aria-hidden="true" className="mt-4 h-48 rounded-card bg-surface" />}>
+        <Units />
+      </Suspense>
+
       <Suspense fallback={<div aria-hidden="true" className="mt-4 h-32 rounded-card bg-surface" />}>
         <Account />
       </Suspense>
@@ -68,6 +73,40 @@ export default function Settings() {
 function zones(current: string): string[] {
   const all = Intl.supportedValuesOf("timeZone");
   return all.includes(current) ? all : [current, ...all];
+}
+
+// Reads the session, so it renders per request instead of at build time.
+async function Units() {
+  await connection();
+  const { prefs } = await verifySession();
+  return (
+    <section className="mt-4 flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
+      <div>
+        <h2 className="font-semibold">Runs</h2>
+        <p className="text-sm text-muted">Time shows a run as &ldquo;65 min&rdquo; with the distance beneath, for runs the plan sets by time.</p>
+      </div>
+      <ChoicePicker
+        legend="Show runs by"
+        name="measure"
+        options={[
+          { value: "time", label: "Time" },
+          { value: "distance", label: "Distance" },
+        ]}
+        value={prefs.measure}
+        action={savePrefs}
+      />
+      <ChoicePicker
+        legend="Distances in"
+        name="units"
+        options={[
+          { value: "km", label: "Kilometres" },
+          { value: "mi", label: "Miles" },
+        ]}
+        value={prefs.units}
+        action={savePrefs}
+      />
+    </section>
+  );
 }
 
 // Reads the session, so it renders per request instead of at build time.

@@ -19,6 +19,8 @@ export type WeekDay = {
   runs: Run[];
   lifts: Lift[];
   planned_m: number;
+  /** Planned time: each run's target time, or for a run that goes by distance an estimate (plannedTime). */
+  planned_s: number;
   actual_m: number;
   /** Moving time of the day's recorded runs. */
   duration_s: number;
@@ -38,6 +40,7 @@ export type Week = {
   end: string;
   days: WeekDay[];
   planned_m: number;
+  planned_s: number;
   actual_m: number;
   duration_s: number;
   pace_s_per_km: number | null;
@@ -64,6 +67,27 @@ export function isRun(activity: Activity): boolean {
 /** Garmin's "strength_training". */
 export function isLift(activity: Activity): boolean {
   return activity.type === "strength_training";
+}
+
+/** Pace for estimating a distance run's time: 6:30 /km, the plan's easy pace. */
+export const ESTIMATE_PACE_S_PER_KM = 390;
+
+/** A run's time: its target, or for a run that goes by distance, the distance at its target pace (or ESTIMATE_PACE_S_PER_KM). */
+export function plannedTime(run: Run): number {
+  if (run.duration_s !== undefined) return run.duration_s;
+  const pace = run.pace_s_per_km;
+  const perKm = pace === undefined ? ESTIMATE_PACE_S_PER_KM : typeof pace === "number" ? pace : (pace[0] + pace[1]) / 2;
+  return Math.round((run.distance_m / 1000) * perKm);
+}
+
+/**
+ * How a day went. A day whose runs all go by time is judged on moving time ("if you're slow, cover less
+ * ground rather than adding minutes"), any other on distance.
+ */
+export function statusOf(runs: Run[], actual: { distance_m: number; duration_s: number }, date: string, today: string): DayStatus {
+  const byTime = runs.length > 0 && runs.every((r) => r.duration_s !== undefined);
+  if (byTime) return dayStatus(runs.reduce((sum, r) => sum + r.duration_s!, 0), actual.duration_s, date, today);
+  return dayStatus(runs.reduce((sum, r) => sum + r.distance_m, 0), actual.distance_m, date, today);
 }
 
 export function dayStatus(planned_m: number, actual_m: number, date: string, today: string): DayStatus {
@@ -103,12 +127,13 @@ export function weekOf(plan: Plan, activities: Activity[], today: string, day = 
       runs,
       lifts,
       planned_m,
+      planned_s: runs.reduce((sum, run) => sum + plannedTime(run), 0),
       actual_m,
       duration_s,
       pace_s_per_km: paceOf(actual_m, duration_s),
       recorded: recorded.length,
       lifted: activities.filter((a) => a.date === date && isLift(a)).length,
-      status: dayStatus(planned_m, actual_m, date, today),
+      status: statusOf(runs, { distance_m: actual_m, duration_s }, date, today),
     };
   });
 
@@ -121,6 +146,7 @@ export function weekOf(plan: Plan, activities: Activity[], today: string, day = 
     end: addDays(week.start, 6),
     days,
     planned_m: days.reduce((sum, d) => sum + d.planned_m, 0),
+    planned_s: days.reduce((sum, d) => sum + d.planned_s, 0),
     actual_m,
     duration_s,
     pace_s_per_km: paceOf(actual_m, duration_s),

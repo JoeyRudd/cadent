@@ -11,6 +11,7 @@ import { getMigrations } from "better-auth/db/migration";
 import { nextCookies } from "better-auth/next-js";
 
 import { dbPath } from "./activities";
+import { DEFAULT_PREFS } from "./format";
 import { DEFAULT_TIME_ZONE, isTimeZone } from "./plan";
 import { claimUnowned } from "./scope";
 
@@ -35,8 +36,15 @@ async function create() {
   const options = {
     database: db,
     emailAndPassword: { enabled: true },
-    // Where the person's days start and end; the sync script reads it from this table too.
-    user: { additionalFields: { timeZone: { type: "string", required: false, defaultValue: DEFAULT_TIME_ZONE } } },
+    user: {
+      additionalFields: {
+        // Where the person's days start and end; the sync script reads it from this table too.
+        timeZone: { type: "string", required: false, defaultValue: DEFAULT_TIME_ZONE },
+        // How distances and runs are shown (format.ts); the session reader falls back to the defaults.
+        units: { type: "string", required: false, defaultValue: DEFAULT_PREFS.units },
+        measure: { type: "string", required: false, defaultValue: DEFAULT_PREFS.measure },
+      },
+    },
     databaseHooks: {
       user: {
         create: {

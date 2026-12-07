@@ -32,7 +32,7 @@ export function WeekDayRow({ day, isToday, drop }: { day: WeekDay; isToday: bool
   const planned = day.runs.map((run) => runTypeLabel(run.type)).join(" + ");
   const lifts = day.lifts.map((lift) => (lift.after_run ? `${lift.name}, after the run` : lift.name)).join(" + ");
   const detail = note(day);
-  const changed = day.runs.map(changedNote).find((n) => n !== undefined);
+  const changed = day.runs.map((run) => changedNote(run)).find((n) => n !== undefined);
   const recorded = ran
     ? `${timeAndPace(day.duration_s, day.pace_s_per_km)}${day.recorded > 1 ? ` · ${day.recorded} runs` : ""}`
     : undefined;

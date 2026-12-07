@@ -3,7 +3,7 @@
 
 import type { Activity, Details, Lap, Point } from "./activities";
 import { sessionsOn, type Plan, type Run, type RunType } from "./plan";
-import { dayStatus, isRun, paceOf, TOLERANCE, weekBounds, type DayStatus } from "./week";
+import { isRun, paceOf, statusOf, TOLERANCE, weekBounds, type DayStatus } from "./week";
 
 export type Recorded = {
   distance_m: number;
@@ -81,7 +81,7 @@ export function runDetail(plan: Plan, activities: Activity[], date: string, toda
     run,
     planned_m,
     recorded,
-    status: dayStatus(planned_m, recorded?.distance_m ?? 0, date, today),
+    status: statusOf(runs, recorded ?? { distance_m: 0, duration_s: 0 }, date, today),
     zone,
     hr,
     pace,
