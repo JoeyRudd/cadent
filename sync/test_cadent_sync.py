@@ -176,22 +176,29 @@ def test_missing_details_skips_runs_already_fetched_and_non_runs():
     conn = sqlite3.connect(":memory:")
     first, second = activity(activityId=1), activity(activityId=2)
     ride = activity(activityId=3, activityType={"typeKey": "cycling"})
-    assert missing_details(conn, "u1", [first, second, ride]) == ["1", "2"]
+    save(conn, "u1", [first, second, ride])
+    assert sorted(missing_details(conn, "u1")) == ["1", "2"]
     save_details(conn, "u1", to_details_row("1", SPLITS, DETAILS))
-    assert missing_details(conn, "u1", [first, second, ride]) == ["2"]
+    assert missing_details(conn, "u1") == ["2"]
     # Another user hasn't fetched run 1 yet, whatever u1 has.
-    assert missing_details(conn, "u2", [first, second, ride]) == ["1", "2"]
+    save(conn, "u2", [first, second, ride])
+    assert sorted(missing_details(conn, "u2")) == ["1", "2"]
 
 
-def test_missing_details_takes_the_newest_runs_first_and_only_so_many():
+def test_missing_details_takes_the_newest_runs_first_and_the_rest_next_time():
     conn = sqlite3.connect(":memory:")
     runs = [
         activity(activityId=n, startTimeLocal=f"2026-10-{n:02d} 07:00:00")
         for n in range(1, DETAILS_PER_SYNC + 6)
     ]
-    missing = missing_details(conn, "u1", runs)
+    save(conn, "u1", runs)
+    missing = missing_details(conn, "u1")
     assert len(missing) == DETAILS_PER_SYNC
     assert missing[0] == str(DETAILS_PER_SYNC + 5)
+    for activity_id in missing:
+        save_details(conn, "u1", to_details_row(activity_id, None, None))
+    # A later sync, which may list none of these runs, fetches the older ones.
+    assert sorted(missing_details(conn, "u1"), key=int) == ["1", "2", "3", "4", "5"]
 
 
 def test_to_wellness_row_maps_garmin_fields():

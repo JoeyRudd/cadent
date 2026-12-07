@@ -4,10 +4,9 @@
 // checks as the app: moveError for moves, the safety rules for distances (changes.ts).
 
 import { activitiesBetween, dayDetails } from "./activities";
-import { changedPlan, MAX_M, MIN_M, tryChange } from "./changes";
-import { checkPlan } from "./check";
+import { MAX_M, MIN_M, planFindings, tryChange } from "./changes";
 import { checkInOn } from "./checkins";
-import { currentPlan, tryMove } from "./moves";
+import { currentPlan, LINED_UP, tryMove } from "./moves";
 import { isDay, runOn } from "./plan";
 import { getPlan, importCheckedPlan, NO_PLAN } from "./plans";
 import { kmSplits, lapKinds, recentRuns, runDetail, runStats, zoneTime } from "./run";
@@ -71,7 +70,7 @@ const TOOLS: Tool[] = [
     name: "get_week",
     description:
       "One plan week, Monday to Sunday: each day's planned runs (type, distance, pace, zone, workout blocks) and lifts " +
-      "next to what Garmin recorded, the day's status, and any safety-rule findings. A moved run carries planned_date.",
+      "next to what Garmin recorded, the day's status, and any safety-rule findings. A moved run carries planned_date, and lined_up when Cadent placed it from what Garmin recorded.",
     inputSchema: { type: "object", properties: { date: day("Any day in the week. Defaults to today.") } },
     annotations: read,
     call: (args, today, userId) => {
@@ -163,7 +162,12 @@ const TOOLS: Tool[] = [
       required: ["from", "to"],
     },
     annotations: edit,
-    call: (args, _today, userId) => tryMove(userId, dayArg(args, "from"), dayArg(args, "to")),
+    call: (args, today, userId) => {
+      const from = dayArg(args, "from");
+      const current = currentPlan(userId, today);
+      if (current && runOn(current, from)?.lined_up) return { error: LINED_UP };
+      return tryMove(userId, from, dayArg(args, "to"));
+    },
   },
   {
     name: "change_run_distance",
@@ -212,12 +216,6 @@ const TOOLS: Tool[] = [
     },
   },
 ];
-
-/** The rules' findings, as the Plan check page shows them. Undefined before the user has a plan. */
-function planFindings(userId: string) {
-  const current = changedPlan(userId);
-  return current && checkPlan(current.plan, current.history);
-}
 
 type Message = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Json };
 

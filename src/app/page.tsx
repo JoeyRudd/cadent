@@ -10,19 +10,13 @@ import { SyncButton } from "@/components/SyncButton";
 import { WeekStrip } from "@/components/WeekStrip";
 import { ROW_LINK } from "@/components/iconButton";
 import { activitiesBetween, type Activity } from "@/lib/activities";
-import { ago, dayLabel, dist, runTypeLabel, target, timeAndPace, weekday, type Prefs } from "@/lib/format";
+import { ago, dayLabel, distance, runTypeLabel, targetText, timeAndPace, weekday, type Prefs } from "@/lib/format";
 import { currentPlan } from "@/lib/moves";
 import { localDate, nextRun, sessionsOn, type Lift, type Plan, type Run } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
 import { lastSynced } from "@/lib/sync";
 import { addDays, weekOf, type WeekDay } from "@/lib/week";
 import { readinessOn, wellnessBetween } from "@/lib/wellness";
-
-/** A run's target on one line: "65 min" or "10.0 km". */
-function targetText(run: Run, prefs: Prefs): string {
-  const { value, unit } = target(run, prefs);
-  return `${value} ${unit}`;
-}
 
 export default function Home() {
   return (
@@ -168,7 +162,7 @@ function Hero({
       <p className="text-2xl font-semibold">{done ? "Bonus run" : lift ? "Strength day" : "Rest day"}</p>
       {done && (
         <p className="text-muted">
-          {dist(done.actual_m, prefs.units)} {prefs.units}, {timeAndPace(done.duration_s, done.pace_s_per_km, prefs.units)}
+          {distance(done.actual_m, prefs.units)}, {timeAndPace(done.duration_s, done.pace_s_per_km, prefs.units)}
         </p>
       )}
       {lift && (

@@ -3,7 +3,7 @@
 
 import type { Activity, Details, Lap, Point } from "./activities";
 import { sessionsOn, type Plan, type Run, type RunType } from "./plan";
-import { isRun, paceOf, statusOf, TOLERANCE, weekBounds, type DayStatus } from "./week";
+import { byTime, isRun, paceOf, plannedTime, statusOf, TOLERANCE, weekBounds, type DayStatus } from "./week";
 
 export type Recorded = {
   distance_m: number;
@@ -17,6 +17,10 @@ export type RunDetail = {
   run?: Run;
   /** Every planned run that day, as the week view counts it. */
   planned_m: number;
+  /** The same runs' planned time (plannedTime). */
+  planned_s: number;
+  /** The day is judged on time, not distance (statusOf). */
+  byTime: boolean;
   recorded?: Recorded;
   /** The same status the week view gives the day. */
   status: DayStatus;
@@ -80,6 +84,8 @@ export function runDetail(plan: Plan, activities: Activity[], date: string, toda
   return {
     run,
     planned_m,
+    planned_s: runs.reduce((sum, r) => sum + plannedTime(r), 0),
+    byTime: byTime(runs),
     recorded,
     status: statusOf(runs, recorded ?? { distance_m: 0, duration_s: 0 }, date, today),
     zone,

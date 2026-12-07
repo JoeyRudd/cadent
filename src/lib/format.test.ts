@@ -14,13 +14,13 @@ import {
   extraLabel,
   hoursMinutes,
   km,
-  monthShort,
   pace,
   paceTarget,
   shortDate,
   timeAndPace,
   shortDayLabel,
   weekProgress,
+  weekTotals,
   weekday,
   weeksAway,
   zoneLabel,
@@ -95,7 +95,6 @@ describe("timeAndPace", () => {
 describe("week helpers", () => {
   it("formats short dates", () => {
     expect(shortDate("2026-10-26")).toBe("Oct 26");
-    expect(monthShort("2026-11-02")).toBe("Nov");
     expect(dayOfMonth("2026-11-02")).toBe("2");
     expect(dayOfMonth("2026-10-28")).toBe("28");
   });
@@ -114,6 +113,14 @@ describe("week helpers", () => {
     const week = { start: "2026-10-26", end: "2026-11-01", planned_m: 0, actual_m: 0, planned_s: 18600, duration_s: 13800 };
     expect(weekProgress(week, "2026-10-29")).toBe("1:20 to go");
     expect(weekProgress({ ...week, duration_s: 18600 }, "2026-10-29")).toBe("Week's time done");
+  });
+
+  it("totals a week by time or by distance, with how far along it is", () => {
+    const week = { planned_m: 40000, actual_m: 10000, planned_s: 18600, duration_s: 9300 };
+    expect(weekTotals(week)).toEqual({ done: "2:35", planned: "5:10", unit: "h", percent: 50 });
+    expect(weekTotals(week, { units: "mi", measure: "distance" })).toEqual({ done: "6.2", planned: "24.9", unit: "mi", percent: 25 });
+    expect(weekTotals({ ...week, planned_s: 0 }).percent).toBe(0);
+    expect(weekTotals({ ...week, duration_s: 30000 }).percent).toBe(100);
   });
 
   it("says how far a week is from this one", () => {

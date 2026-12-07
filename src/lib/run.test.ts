@@ -42,10 +42,18 @@ function activity(overrides: Partial<Activity>): Activity {
 const TODAY = "2026-10-30";
 
 describe("runDetail", () => {
+  it("judges a day whose runs go by time on its time", () => {
+    const timed: Plan = { ...plan, weeks: [{ ...plan.weeks[0], sessions: [{ ...(plan.weeks[0].sessions[0] as Run), duration_s: 2400 }] }] };
+    const detail = runDetail(timed, [activity({ duration_s: 2700 })], "2026-10-27", TODAY);
+    expect(detail).toMatchObject({ planned_s: 2400, byTime: true, status: "over" });
+  });
+
   it("compares a recorded run with the plan", () => {
     expect(runDetail(plan, [activity({})], "2026-10-27", TODAY)).toEqual({
       run: plan.weeks[0].sessions[0],
       planned_m: 6000,
+      planned_s: 2340,
+      byTime: false,
       recorded: { distance_m: 6200, duration_s: 2480, pace_s_per_km: 400, avg_hr: 151 },
       status: "done",
       zone: [142, 158],
@@ -79,6 +87,8 @@ describe("runDetail", () => {
     expect(runDetail(plan, [], "2026-10-28", TODAY)).toEqual({
       run: plan.weeks[0].sessions[1],
       planned_m: 8000,
+      planned_s: 3120,
+      byTime: false,
       recorded: undefined,
       status: "missed",
       zone: undefined,

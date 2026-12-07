@@ -23,23 +23,17 @@ export async function saveCheckInFor(date: string, _prev: CheckInState, form: Fo
   return { saved: checkIn };
 }
 
-/** Moves the run now on `from` to `to` and refreshes the page. */
-export async function moveRun(from: string, to: string): Promise<MoveResult> {
-  const user = await verifySession();
-  try {
-    const result = tryMove(user.id, from, to);
-    if (!("error" in result)) refresh();
-    return result;
-  } catch (error) {
-    console.error("Couldn't move run", error);
-    return { error: "Couldn't move the run. Try again in a moment." };
-  }
-}
-
 /** Moves the run now on `day` to the form's `to` day, then opens it there. Returns an error message instead when it can't. */
 export async function moveRunFor(day: string, _prev: string | undefined, form: FormData): Promise<string | undefined> {
+  const user = await verifySession();
   const to = String(form.get("to"));
-  const result = await moveRun(day, to);
+  let result: MoveResult;
+  try {
+    result = tryMove(user.id, day, to);
+  } catch (error) {
+    console.error("Couldn't move run", error);
+    return "Couldn't move the run. Try again in a moment.";
+  }
   if ("error" in result) return result.error;
   redirect(`/run/${to}`);
 }

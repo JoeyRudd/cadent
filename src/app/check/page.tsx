@@ -3,13 +3,15 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { BackLink } from "@/components/BackLink";
+import { Arrow } from "@/components/Chevron";
 import { ICON_BUTTON } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { changedPlan } from "@/lib/changes";
 import { checkPlan } from "@/lib/check";
-import { dayLabel } from "@/lib/format";
+import { dayLabel, shortDate } from "@/lib/format";
 import type { Finding } from "@/lib/rules";
 import { verifySession } from "@/lib/session";
+import { addDays } from "@/lib/week";
 
 export const metadata: Metadata = { title: "Plan check · Cadent" };
 
@@ -57,18 +59,7 @@ async function Findings() {
     <>
       <header className="flex items-center gap-3">
         <BackLink href="/week" label="Back to Week" className={ICON_BUTTON}>
-          <svg
-            aria-hidden="true"
-            className="size-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M15 6l-6 6 6 6" />
-          </svg>
+          <Arrow />
         </BackLink>
         <div>
           <p className="text-sm text-muted">Plan check</p>
@@ -149,11 +140,7 @@ function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-/** "2026-10-19" → "Oct 19 to Oct 25" (plan dates are UTC midnight, like format.ts). */
+/** "2026-10-19" → "Oct 19 to Oct 25". */
 function weekRange(start: string): string {
-  const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  const first = new Date(start);
-  const last = new Date(first);
-  last.setUTCDate(first.getUTCDate() + 6);
-  return `${format.format(first)} to ${format.format(last)}`;
+  return `${shortDate(start)} to ${shortDate(addDays(start, 6))}`;
 }

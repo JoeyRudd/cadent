@@ -8,15 +8,18 @@ import { getPlan, NO_PLAN } from "./plans";
 import { TABLES } from "./scope";
 import { addDays, isRun, weekBounds } from "./week";
 
+/** Why a run that autoMoves placed can't be moved by hand. */
+export const LINED_UP = "Cadent placed that run from what Garmin recorded, so it moves on its own.";
+
 /** Planned date → the day the run now happens on. Keyed by the plan's date, so moving twice replaces the move. */
 export type Moves = Record<string, string>;
 
 /**
- * The plan with each moved run on its new day, carrying its `planned_date`. Lifts stay where the plan
- * put them. A move left over from an older plan.json is ignored when it leaves the run's week or
- * lands on a day that already has a run.
+ * The plan with each moved run on its new day, carrying its `planned_date` (and `lined_up` for autoMoves).
+ * Lifts stay where the plan put them. A move left over from an older plan.json is ignored when it leaves
+ * the run's week or lands on a day that already has a run.
  */
-export function withMoves(plan: Plan, moves: Moves): Plan {
+export function withMoves(plan: Plan, moves: Moves, linedUp = false): Plan {
   if (Object.keys(moves).length === 0) return plan;
   return {
     ...plan,
@@ -36,7 +39,9 @@ export function withMoves(plan: Plan, moves: Moves): Plan {
         ...week,
         sessions: week.sessions
           .map((s) =>
-            s.kind === "run" && applied.has(s.date) ? { ...s, date: applied.get(s.date)!, planned_date: s.planned_date ?? s.date } : s,
+            s.kind === "run" && applied.has(s.date)
+              ? { ...s, date: applied.get(s.date)!, planned_date: s.planned_date ?? s.date, ...(linedUp && { lined_up: true }) }
+              : s,
           )
           .sort((a, b) => a.date.localeCompare(b.date)),
       };
@@ -124,7 +129,7 @@ export function currentPlan(userId: string, today?: string, file = dbPath()): Pl
   try {
     const moved = withMoves(withChanges(written, savedChanges(userId, file)), savedMoves(userId, file));
     if (today === undefined) return moved;
-    return withMoves(moved, autoMoves(moved, activitiesBetween(userId, moved.weeks[0].start, today, file), today));
+    return withMoves(moved, autoMoves(moved, activitiesBetween(userId, moved.weeks[0].start, today, file), today), true);
   } catch (error) {
     console.error("Couldn't read moved runs", error);
     return written;

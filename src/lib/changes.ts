@@ -4,6 +4,7 @@
 
 import { activitiesBetween, dbPath, readTable, writeTable, type Activity } from "./activities";
 import { checkPlan, historyRange } from "./check";
+import type { Finding } from "./rules";
 import { km } from "./format";
 import { runOn, type Plan } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
@@ -75,6 +76,12 @@ export function changedPlan(userId: string, file = dbPath()): { plan: Plan; hist
   const changed = withChanges(written, savedChanges(userId, file));
   const { from, to } = historyRange(changed);
   return { plan: changed, history: activitiesBetween(userId, from, to, file) };
+}
+
+/** The rules' findings, as the Plan check page shows them. Undefined before the user has a plan. */
+export function planFindings(userId: string, file = dbPath()): Finding[] | undefined {
+  const current = changedPlan(userId, file);
+  return current && checkPlan(current.plan, current.history);
 }
 
 /** Sets the run planned on `planned` (now on `day`) to `distance_m` if checkChange allows it, or with no distance puts it back to the plan's. */

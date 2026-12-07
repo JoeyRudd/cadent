@@ -3,16 +3,15 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AskClaude } from "@/components/AskClaude";
-import { Chevron } from "@/components/Chevron";
+import { Arrow, Chevron } from "@/components/Chevron";
 import { ICON_BUTTON, ROW_LINK } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { Stat } from "@/components/Stat";
 import { WeekDayRow } from "@/components/WeekDayRow";
-import { weekTotals } from "@/components/WeekStrip";
+import { WeekBar } from "@/components/WeekStrip";
 import { activitiesBetween } from "@/lib/activities";
-import { changedPlan } from "@/lib/changes";
-import { checkPlan } from "@/lib/check";
-import { paceIn, perUnit, shortDate, target, weekProgress, weeksAway, type Prefs } from "@/lib/format";
+import { planFindings } from "@/lib/changes";
+import { paceIn, perUnit, shortDate, target, weekProgress, weekTotals, weeksAway, type Prefs } from "@/lib/format";
 import { currentPlan } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
@@ -62,10 +61,10 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
   const { prev, next } = neighbourWeeks(plan, start);
   const last = plan.weeks[plan.weeks.length - 1].index;
 
-  const header = (
+  return (
     <>
       <header className="flex items-center gap-2">
-        <PageLink start={prev} label="Previous week" path="M15 6l-6 6 6 6" />
+        <PageLink start={prev} label="Previous week" />
         <div className="min-w-0 flex-1 text-center">
           <p className="text-sm text-muted">
             {week ? `Week ${week.index} of ${last}${week.cutback ? " · Cutback" : ""}` : "No plan"}
@@ -74,7 +73,7 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
             {shortDate(start)} to {shortDate(addDays(start, 6))}
           </h1>
         </div>
-        <PageLink start={next} label="Next week" path="M9 6l6 6-6 6" />
+        <PageLink start={next} label="Next week" next />
       </header>
 
       {/* Always one line tall, so the weeks below don't move when you change week. */}
@@ -120,15 +119,11 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
       )}
     </>
   );
-
-  return header;
 }
 
 /** One line when the safety rules have something to say about this week's runs, opening Plan check. */
 function PlanWarnings({ userId, week }: { userId: string; week: Week }) {
-  const current = changedPlan(userId);
-  if (!current) return null;
-  const findings = checkPlan(current.plan, current.history).filter((f) => week.start <= f.day && f.day <= week.end);
+  const findings = planFindings(userId)?.filter((f) => week.start <= f.day && f.day <= week.end) ?? [];
   if (findings.length === 0) return null;
   const errors = findings.some((f) => f.severity === "error");
   return (
@@ -147,12 +142,10 @@ function PlanWarnings({ userId, week }: { userId: string; week: Week }) {
 /** The week's one number (time or distance, prefs), then runs, lifts and pace (or, for a week to come, what's planned). */
 function Summary({ week, today, previous, prefs }: { week: Week; today: string; previous?: Week; prefs: Prefs }) {
   const future = week.start > today;
-  const byTime = prefs.measure === "time";
-  const planned = byTime ? week.planned_s : week.planned_m;
-  const done = byTime ? week.duration_s : week.actual_m;
-  const percent = planned > 0 ? Math.min(100, (done / planned) * 100) : 0;
   const totals = weekTotals(week, prefs);
   const longest = week.days.flatMap((d) => d.runs).find((r) => r.type === "long");
+  const long = longest && target(longest, prefs);
+  const before = previous && weekTotals(previous, prefs);
   const lifts = week.lifts_planned > 0 ? `${week.lifts_done} of ${week.lifts_planned}` : null;
 
   return (
@@ -172,25 +165,13 @@ function Summary({ week, today, previous, prefs }: { week: Week; today: string; 
         <p className="mt-2 text-muted">{weekProgress(week, today, prefs)}</p>
       </div>
 
-      {!future && (
-        <div
-          role="progressbar"
-          aria-label={byTime ? "Running time this week" : "Distance this week"}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(percent)}
-          className="h-2 overflow-hidden rounded-full bg-line"
-        >
-          {/* The fill width is data, so it can't be a class. */}
-          <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
-        </div>
-      )}
+      {!future && <WeekBar percent={totals.percent} prefs={prefs} />}
 
       <div className="grid grid-cols-3 gap-3">
         {future ? (
           <>
             <Stat value={String(week.runs_planned)} label="Runs planned" />
-            <Stat value={longest ? target(longest, prefs).value : null} unit={longest && target(longest, prefs).unit} label="Long run" />
+            <Stat value={long ? long.value : null} unit={long && long.unit} label="Long run" />
             <Stat value={String(week.lifts_planned)} label="Lifts" />
           </>
         ) : (
@@ -206,9 +187,9 @@ function Summary({ week, today, previous, prefs }: { week: Week; today: string; 
         )}
       </div>
 
-      {!future && previous && previous.duration_s > 0 && (
+      {!future && before && previous.duration_s > 0 && (
         <p className="text-sm text-muted">
-          Last week {weekTotals(previous, prefs).done} {weekTotals(previous, prefs).unit}
+          Last week {before.done} {before.unit}
         </p>
       )}
     </section>
@@ -216,22 +197,11 @@ function Summary({ week, today, previous, prefs }: { week: Week; today: string; 
 }
 
 /** Previous or next week, or an empty space of the same size at the ends of the plan. */
-function PageLink({ start, label, path }: { start?: string; label: string; path: string }) {
+function PageLink({ start, label, next }: { start?: string; label: string; next?: boolean }) {
   if (!start) return <span className="size-11" />;
   return (
     <Link href={weekHref(start)} aria-label={label} className={ICON_BUTTON}>
-      <svg
-        aria-hidden="true"
-        className="size-5"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d={path} />
-      </svg>
+      <Arrow next={next} />
     </Link>
   );
 }

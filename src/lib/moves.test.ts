@@ -151,7 +151,9 @@ describe("autoMoves", () => {
 
   it("keeps the plan's own day as planned_date when it lines up a run that was already moved", () => {
     const moved = withMoves(PLAN, { "2026-10-27": "2026-10-30" });
-    const lined = withMoves(moved, { "2026-10-30": "2026-10-26" });
-    expect(runOn(lined, "2026-10-26")).toMatchObject({ planned_date: "2026-10-27" });
+    const lined = withMoves(moved, { "2026-10-30": "2026-10-26" }, true);
+    expect(runOn(lined, "2026-10-26")).toMatchObject({ planned_date: "2026-10-27", lined_up: true });
+    // A move the runner made isn't marked: it can still be moved by hand.
+    expect(runOn(moved, "2026-10-30")?.lined_up).toBeUndefined();
   });
 });

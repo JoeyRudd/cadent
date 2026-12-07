@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_TIME_ZONE, isDay, isTimeZone, localDate, localHour, nextRun, sessionsOn, type Plan } from "./plan";
+import { DEFAULT_TIME_ZONE, isDay, isTimeZone, localDate, nextRun, sessionsOn, type Plan } from "./plan";
 
 // A two-week plan, so editing data/plan.json never breaks these tests.
 const plan: Plan = {
@@ -55,14 +55,6 @@ describe("isTimeZone", () => {
   it("accepts zone names and refuses anything else", () => {
     expect(isTimeZone("Europe/London")).toBe(true);
     for (const bad of ["", "Toronto", "Not/AZone", "UTC+5 "]) expect(isTimeZone(bad)).toBe(false);
-  });
-});
-
-describe("localHour", () => {
-  it("is the hour in the zone, 0 at midnight", () => {
-    expect(localHour(new Date("2026-10-30T16:30:00Z"), DEFAULT_TIME_ZONE)).toBe(12);
-    expect(localHour(new Date("2026-10-30T04:05:00Z"), DEFAULT_TIME_ZONE)).toBe(0);
-    expect(localHour(new Date("2026-10-30T03:59:00Z"), DEFAULT_TIME_ZONE)).toBe(23);
   });
 });
 

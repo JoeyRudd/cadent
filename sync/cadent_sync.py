@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS syncs (
 """
 
 # How far back a sync reaches when there's a gap since the last stored activity, or nothing stored yet:
-# enough for a training block. One request lists them all; it's the details that cost.
+# enough for a training block. Listing costs a request per 20 activities; it's the details that cost more.
 BACKFILL_DAYS = 120
 
 # Runs to fetch laps and samples for in one sync (two requests each), newest first, so a backfill stays
@@ -187,17 +187,19 @@ def save(conn: sqlite3.Connection, user_id: str, activities: list[dict]) -> int:
     return len(rows)
 
 
-def missing_details(conn: sqlite3.Connection, user_id: str, activities: list[dict]) -> list[str]:
-    """Ids of the runs in `activities` with no details row yet for the user, newest first, at most DETAILS_PER_SYNC."""
+def missing_details(conn: sqlite3.Connection, user_id: str) -> list[str]:
+    """Ids of the user's stored runs with no details row yet, newest first, at most DETAILS_PER_SYNC. From
+    every stored run, not just this sync's, so the runs past one sync's cap are fetched by the next."""
+    conn.execute(SCHEMA)
     conn.execute(DETAILS_SCHEMA)
-    have = {
-        row[0]
-        for row in conn.execute("SELECT activity_id FROM details WHERE user_id = ?", (user_id,))
-    }
-    runs = sorted(
-        (to_row(a) for a in activities if is_run(a)), key=lambda row: row["date"], reverse=True
+    rows = conn.execute(
+        """SELECT a.id FROM activities a
+           LEFT JOIN details d ON d.user_id = a.user_id AND d.activity_id = a.id
+           WHERE a.user_id = ? AND a.type LIKE '%running%' AND d.activity_id IS NULL
+           ORDER BY a.date DESC, a.id DESC LIMIT ?""",
+        (user_id, DETAILS_PER_SYNC),
     )
-    return [row["id"] for row in runs if row["id"] not in have][:DETAILS_PER_SYNC]
+    return [row[0] for row in rows]
 
 
 def days_to_sync(conn: sqlite3.Connection, user_id: str, days: int, today: date) -> int:
@@ -377,7 +379,7 @@ def sync_user(
     count = save(conn, user_id, activities)
     nights = save_wellness(conn, user_id, fetch_wellness(garmin, wellness_days, today))
     # One run at a time, so each run's details are kept even if a later one fails.
-    for activity_id in missing_details(conn, user_id, activities):
+    for activity_id in missing_details(conn, user_id):
         save_details(conn, user_id, fetch_details(garmin, activity_id))
     mark_synced(conn, user_id)
     return count, nights

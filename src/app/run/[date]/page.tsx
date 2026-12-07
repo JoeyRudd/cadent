@@ -4,10 +4,10 @@ import { Suspense } from "react";
 
 import { AskClaude } from "@/components/AskClaude";
 import { BackLink } from "@/components/BackLink";
-import { Chevron } from "@/components/Chevron";
+import { Arrow, Chevron } from "@/components/Chevron";
 import { CheckIn } from "@/components/CheckIn";
 import { MoveRun } from "@/components/MoveRun";
-import { ICON_BUTTON } from "@/components/iconButton";
+import { FOCUS_RING, ICON_BUTTON } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { Laps, Splits } from "@/components/Splits";
 import { LineChart } from "@/components/charts/LineChart";
@@ -17,6 +17,7 @@ import {
   changedNote,
   clock,
   dist,
+  distance,
   km,
   pace,
   paceIn,
@@ -31,7 +32,7 @@ import {
 import { checkInOn } from "@/lib/checkins";
 import { currentPlan, moveTargets, moveWarnings } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
-import { isDay, localDate, runOn, type Plan, type Run } from "@/lib/plan";
+import { isDay, localDate, type Plan, type Run } from "@/lib/plan";
 import {
   kmSplits,
   lapKinds,
@@ -101,23 +102,22 @@ async function Detail({
   const today = localDate(new Date(), user.timeZone);
   const moved = currentPlan(user.id, today);
   if (!moved) return <NoPlan />;
-  // Moves are saved on top of the plan as the runner placed it; a run lined up with Garmin (autoMoves) stays put.
-  const placed = currentPlan(user.id);
   const activities = dayActivities(user.id, date);
   const detail = runDetail(moved, activities, date, today);
-  const { run, planned_m, recorded, status, zone, hr } = detail;
+  const { run, planned_m, planned_s, byTime, recorded, status, zone, hr } = detail;
   const { units } = user.prefs;
-  // A run that goes by time is judged on time (statusOf), so its gap is in minutes.
-  const byTime = run?.duration_s !== undefined;
-  // From the figures as shown, so "5.2 km" against "5.0" always reads "+0.2".
-  const gap =
-    run && recorded
-      ? byTime
-        ? Math.round(recorded.duration_s / 60) - Math.round(run.duration_s! / 60)
-        : Number(dist(recorded.distance_m, units)) - Number(dist(planned_m, units))
-      : 0;
-  const gapText = byTime ? `${Math.abs(gap)} min` : `${Math.abs(gap).toFixed(1)} ${units}`;
-  const banner = verdict(detail, gapText, byTime, units);
+  // A day that goes by time is judged on time (statusOf), so its gap is in minutes. From the figures as
+  // shown, so "5.2 km" against "5.0" always reads "+0.2".
+  let gap = 0;
+  let gapText = "";
+  if (byTime) {
+    if (recorded) gap = Math.round(recorded.duration_s / 60) - Math.round(planned_s / 60);
+    gapText = `${Math.abs(gap)} min`;
+  } else {
+    if (run && recorded) gap = Number(dist(recorded.distance_m, units)) - Number(dist(planned_m, units));
+    gapText = `${Math.abs(gap).toFixed(1)} ${units}`;
+  }
+  const banner = verdict(detail, gapText, units);
   const judged = status === "done" || status === "short" || status === "over";
   const gapPill = judged && { label: `${gap < 0 ? "-" : "+"}${gapText}`, onPlan: status === "done" };
   // Back goes to the week it was opened from, otherwise to Today.
@@ -127,18 +127,7 @@ async function Detail({
     <>
       <header className="flex items-center gap-3">
         <BackLink href={back} label="Back" className={ICON_BUTTON}>
-          <svg
-            aria-hidden="true"
-            className="size-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M15 6l-6 6 6 6" />
-          </svg>
+          <Arrow />
         </BackLink>
         <div>
           <h1 className="text-xl font-bold">{run ? runTypeLabel(run.type) : "Run"}</h1>
@@ -158,13 +147,13 @@ async function Detail({
               label="Distance"
               value={recorded && dist(recorded.distance_m, units)}
               unit={units}
-              plan={run && [`Plan ${byTime ? "~" : ""}${dist(planned_m, units)} ${units}`, changedNote(run, units)].filter(Boolean).join(". ")}
+              plan={run && [`Plan ${byTime ? "~" : ""}${distance(planned_m, units)}`, changedNote(run, units)].filter(Boolean).join(". ")}
               pill={!byTime && gapPill}
             />
             <Tile
               label="Time"
               value={recorded && clock(recorded.duration_s)}
-              plan={byTime ? `Plan ${runTime(run.duration_s!)}` : undefined}
+              plan={byTime ? `Plan ${runTime(planned_s)}` : undefined}
               pill={byTime && gapPill}
             />
             <Tile
@@ -203,11 +192,11 @@ async function Detail({
           />
         )}
 
-        {/* A recorded run stays put, unless it was moved there: then it can still go back. */}
-        {run && placed && runOn(placed, date) && (!recorded || run.planned_date) && (
+        {/* A recorded run stays put, unless it was moved there: then it can still go back. One Cadent lined up moves itself. */}
+        {run && !run.lined_up && (!recorded || run.planned_date) && (
           <MoveRun
             action={moveRunFor.bind(null, date)}
-            days={weekDays(placed, date)}
+            days={weekDays(user.id, date)}
             current={date}
             plannedOn={run.planned_date}
             warnings={moveWarnings(moved, date)}
@@ -379,7 +368,7 @@ function Part({ title, note, children }: { title: string; note?: string; childre
 function Fold({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
     <details className="group py-4 last:pb-0">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-button focus-visible:outline-2 focus-visible:outline-accent">
+      <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-button ${FOCUS_RING}`}>
         <span className="flex-1">
           <span className="block font-semibold">{title}</span>
           {note && <span className="block text-xs text-muted">{note}</span>}
@@ -393,10 +382,15 @@ function Fold({ title, note, children }: { title: string; note?: string; childre
   );
 }
 
-/** Monday to Sunday of the run's week; a day is free when the run on `date` could move there. */
-function weekDays(moved: Plan, date: string) {
-  const free = moveTargets(moved, date);
-  return (weekOf(moved, [], date)?.days ?? []).map((day) => ({ date: day.date, free: free.includes(day.date) }));
+/**
+ * Monday to Sunday of the run's week; a day is free when the run on `date` could move there. Moves are saved
+ * on top of the plan as the runner placed it, without the runs Cadent lined up, so that's what's checked.
+ */
+function weekDays(userId: string, date: string) {
+  const placed = currentPlan(userId);
+  if (!placed) return [];
+  const free = moveTargets(placed, date);
+  return (weekOf(placed, [], date)?.days ?? []).map((day) => ({ date: day.date, free: free.includes(day.date) }));
 }
 
 /** The check-in already saved for the day. A database error shows an empty form rather than failing the page. */
@@ -411,9 +405,8 @@ function savedCheckIn(userId: string, date: string) {
 
 /** The headline: plainly on plan, or gently how it differed. `gap` is the distance off plan, as shown. */
 function verdict(
-  { run, planned_m, recorded, status, hr }: RunDetail,
+  { run, planned_m, planned_s, byTime, recorded, status, hr }: RunDetail,
   gap: string,
-  byTime: boolean,
   units: Units,
 ): { tone: Tone; title: string; body: string } {
   const zone = run?.zone ? zoneLabel(run.zone) : "";
@@ -430,8 +423,8 @@ function verdict(
         tone: "plain",
         title: "Under way",
         body: byTime
-          ? `${runTime(recorded.duration_s)} of ${runTime(run!.duration_s!)} so far.`
-          : `${dist(recorded.distance_m, units)} of ${dist(planned_m, units)} ${units} so far.`,
+          ? `${runTime(recorded.duration_s)} of ${runTime(planned_s)} so far.`
+          : `${dist(recorded.distance_m, units)} of ${distance(planned_m, units)} so far.`,
       };
     case "missed":
       return { tone: "off", title: "Not recorded", body: "No run synced for this day. Skipped is fine." };

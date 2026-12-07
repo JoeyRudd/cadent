@@ -80,13 +80,17 @@ export function plannedTime(run: Run): number {
   return Math.round((run.distance_m / 1000) * perKm);
 }
 
+/** Whether a day's runs all go by time, so the day is judged on time (statusOf). */
+export function byTime(runs: Run[]): boolean {
+  return runs.length > 0 && runs.every((r) => r.duration_s !== undefined);
+}
+
 /**
  * How a day went. A day whose runs all go by time is judged on moving time ("if you're slow, cover less
  * ground rather than adding minutes"), any other on distance.
  */
 export function statusOf(runs: Run[], actual: { distance_m: number; duration_s: number }, date: string, today: string): DayStatus {
-  const byTime = runs.length > 0 && runs.every((r) => r.duration_s !== undefined);
-  if (byTime) return dayStatus(runs.reduce((sum, r) => sum + r.duration_s!, 0), actual.duration_s, date, today);
+  if (byTime(runs)) return dayStatus(runs.reduce((sum, r) => sum + r.duration_s!, 0), actual.duration_s, date, today);
   return dayStatus(runs.reduce((sum, r) => sum + r.distance_m, 0), actual.distance_m, date, today);
 }
 

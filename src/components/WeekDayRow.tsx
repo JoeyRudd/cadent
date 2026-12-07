@@ -5,14 +5,14 @@ import { StatusPill } from "@/components/StatusPill";
 import { ROW_LINK } from "@/components/iconButton";
 import {
   changedNote,
-  clock,
   dayOfMonth,
-  dist,
+  distance,
   paceIn,
   perUnit,
   runTime,
   runTypeLabel,
-  target,
+  targetText,
+  timeAndPace,
   weekday,
   type Prefs,
 } from "@/lib/format";
@@ -29,25 +29,20 @@ function note({ status }: WeekDay): string | undefined {
 // One day of the week: what was planned, what was run, and how that compares. A day with a run
 // links to its detail.
 export function WeekDayRow({ day, isToday, prefs }: { day: WeekDay; isToday: boolean; prefs: Prefs }) {
+  const { units } = prefs;
   const ran = day.recorded > 0;
   const hasRun = day.runs.length > 0 || ran;
-  const planned = day.runs
-    .map((run) => {
-      const { value, unit } = target(run, prefs);
-      return `${runTypeLabel(run.type)} ${value} ${unit}`;
-    })
-    .join(" + ");
+  const planned = day.runs.map((run) => `${runTypeLabel(run.type)} ${targetText(run, prefs)}`).join(" + ");
   const lifts = day.lifts.map((lift) => (lift.after_run ? `${lift.name}, after the run` : lift.name)).join(" + ");
   const detail = note(day);
-  const changed = day.runs.map((run) => changedNote(run, prefs.units)).find((n) => n !== undefined);
-  // The headline figure is on the right, so this line carries the other one and the pace.
-  const pace = day.pace_s_per_km === null ? "" : ` · ${paceIn(day.pace_s_per_km, prefs.units)} ${perUnit(prefs.units)}`;
-  const recorded = ran
-    ? `${prefs.measure === "time" ? `${dist(day.actual_m, prefs.units)} ${prefs.units}` : clock(day.duration_s)}${pace}${
-        day.recorded > 1 ? ` · ${day.recorded} runs` : ""
-      }`
-    : undefined;
-  const actual = ran ? (prefs.measure === "time" ? runTime(day.duration_s) : `${dist(day.actual_m, prefs.units)} ${prefs.units}`) : undefined;
+  const changed = day.runs.map((run) => changedNote(run, units)).find((n) => n !== undefined);
+  // The headline figure is on the right, so the line under the plan carries the other one and the pace.
+  const pace = day.pace_s_per_km === null ? "" : ` · ${paceIn(day.pace_s_per_km, units)} ${perUnit(units)}`;
+  const [actual, other] =
+    prefs.measure === "time"
+      ? [runTime(day.duration_s), `${distance(day.actual_m, units)}${pace}`]
+      : [distance(day.actual_m, units), timeAndPace(day.duration_s, day.pace_s_per_km, units)];
+  const recorded = ran ? `${other}${day.recorded > 1 ? ` · ${day.recorded} runs` : ""}` : undefined;
   const tint = isToday ? "bg-accent-soft text-accent-ink" : "";
   const quiet = isToday ? "" : "text-muted";
   const size = hasRun || lifts || day.lifted > 0 ? "min-h-16 py-3" : "min-h-12 py-2";
@@ -76,7 +71,7 @@ export function WeekDayRow({ day, isToday, prefs }: { day: WeekDay; isToday: boo
         {detail && <p className={`text-sm ${quiet}`}>{detail}</p>}
       </div>
       <div className="flex w-20 flex-col items-end gap-1">
-        {actual && <p className="font-semibold">{actual}</p>}
+        {ran && <p className="font-semibold">{actual}</p>}
         <StatusPill status={day.status} />
       </div>
       {hasRun && <Chevron />}

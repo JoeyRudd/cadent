@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { Chevron } from "@/components/Chevron";
 import { ROW_LINK } from "@/components/iconButton";
-import { dist, hoursMinutes, weekProgress, weekday, type Prefs } from "@/lib/format";
+import { dist, weekProgress, weekTotals, weekday, type Prefs } from "@/lib/format";
 import type { DayStatus, Week, WeekDay } from "@/lib/week";
 
 // On and off plan as on the Week page's pills.
@@ -25,18 +25,25 @@ function circleText(day: WeekDay, prefs: Prefs): string {
   return dist(upcoming ? day.planned_m : day.actual_m, prefs.units);
 }
 
-/** The week's total done and planned, and their unit: "3:10" of "5:10" h, or "32.0" of "48.0" km. */
-export function weekTotals(week: Week, prefs: Prefs): { done: string; planned: string; unit: string } {
-  if (prefs.measure === "time") return { done: hoursMinutes(week.duration_s), planned: hoursMinutes(week.planned_s), unit: "h" };
-  return { done: dist(week.actual_m, prefs.units), planned: dist(week.planned_m, prefs.units), unit: prefs.units };
+/** How far along the week is (weekTotals' percent), by time or by distance. */
+export function WeekBar({ percent, prefs }: { percent: number; prefs: Prefs }) {
+  return (
+    <div
+      role="progressbar"
+      aria-label={prefs.measure === "time" ? "Running time this week" : "Distance this week"}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(percent)}
+      className="h-2 overflow-hidden rounded-full bg-line"
+    >
+      {/* The fill width is data, so it can't be a class. */}
+      <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
+    </div>
+  );
 }
 
 // This week at a glance: done against the plan, then one circle per day that opens its run.
 export function WeekStrip({ week, today, prefs }: { week: Week; today: string; prefs: Prefs }) {
-  const byTime = prefs.measure === "time";
-  const planned = byTime ? week.planned_s : week.planned_m;
-  const done = byTime ? week.duration_s : week.actual_m;
-  const percent = planned > 0 ? Math.min(100, (done / planned) * 100) : 0;
   const totals = weekTotals(week, prefs);
 
   return (
@@ -65,17 +72,7 @@ export function WeekStrip({ week, today, prefs }: { week: Week; today: string; p
         </p>
       </div>
 
-      <div
-        role="progressbar"
-        aria-label={byTime ? "Running time this week" : "Distance this week"}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(percent)}
-        className="h-2 overflow-hidden rounded-full bg-line"
-      >
-        {/* The fill width is data, so it can't be a class. */}
-        <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
-      </div>
+      <WeekBar percent={totals.percent} prefs={prefs} />
 
       <ol className="-mx-2 grid grid-cols-7">
         {week.days.map((day) => {
@@ -113,7 +110,7 @@ export function WeekStrip({ week, today, prefs }: { week: Week; today: string; p
           );
         })}
       </ol>
-      {byTime && <p className="text-xs text-muted">Minutes per day.</p>}
+      {prefs.measure === "time" && <p className="text-xs text-muted">Minutes per day.</p>}
     </section>
   );
 }

@@ -6,7 +6,7 @@ import { StatusPill } from "@/components/StatusPill";
 import {
   blockLabel,
   changedNote,
-  dist,
+  distance,
   extraLabel,
   paceTarget,
   runTypeLabel,
@@ -79,7 +79,7 @@ export function RunCard({
       {done && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ink">
           <span className="font-semibold">
-            Done: {dist(done.actual_m, prefs.units)} {prefs.units}, {timeAndPace(done.duration_s, done.pace_s_per_km, prefs.units)}
+            Done: {distance(done.actual_m, prefs.units)}, {timeAndPace(done.duration_s, done.pace_s_per_km, prefs.units)}
           </span>
           <StatusPill status={done.status} />
         </p>

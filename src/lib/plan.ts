@@ -37,6 +37,8 @@ export type Run = {
   blocks?: Block[];
   /** Set by withMoves (moves.ts) on a run moved off the day the plan gave it. */
   planned_date?: string;
+  /** Set by currentPlan (moves.ts) on a run lined up with the day Garmin recorded it, or rolled on to a free day: it moves itself. */
+  lined_up?: boolean;
   /** Set by withChanges (changes.ts) on a run Claude made longer or shorter: the plan's own distance. */
   planned_distance_m?: number;
 };
@@ -79,11 +81,6 @@ export function localDate(now: Date, timeZone: string): string {
 export function isDay(value: string): boolean {
   const date = new Date(value);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-/** The hour (0 to 23) at `now` in `timeZone`. */
-export function localHour(now: Date, timeZone: string): number {
-  return Number(new Intl.DateTimeFormat("en-CA", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now));
 }
 
 function allSessions(plan: Plan): Session[] {
