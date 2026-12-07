@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { AskClaude } from "@/components/AskClaude";
 import { BackLink } from "@/components/BackLink";
+import { Chevron } from "@/components/Chevron";
 import { CheckIn } from "@/components/CheckIn";
 import { MoveRun } from "@/components/MoveRun";
 import { ICON_BUTTON } from "@/components/iconButton";
@@ -12,7 +13,21 @@ import { Laps, Splits } from "@/components/Splits";
 import { LineChart } from "@/components/charts/LineChart";
 import { ZoneTime } from "@/components/charts/ZoneTime";
 import { activitiesBetween, dayDetails, type Activity, type Details } from "@/lib/activities";
-import { changedNote, clock, km, pace, paceTarget, runTypeLabel, shortDayLabel, zoneLabel } from "@/lib/format";
+import {
+  changedNote,
+  clock,
+  dist,
+  km,
+  pace,
+  paceIn,
+  paceTarget,
+  perUnit,
+  runTime,
+  runTypeLabel,
+  shortDayLabel,
+  zoneLabel,
+  type Units,
+} from "@/lib/format";
 import { checkInOn } from "@/lib/checkins";
 import { currentPlan, moveTargets, moveWarnings } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
@@ -91,9 +106,20 @@ async function Detail({
   const activities = dayActivities(user.id, date);
   const detail = runDetail(moved, activities, date, today);
   const { run, planned_m, recorded, status, zone, hr } = detail;
-  // From the distances as shown, so "5.2 km" against "5.0" always reads "+0.2".
-  const gap = run && recorded ? Number(km(recorded.distance_m)) - Number(km(planned_m)) : 0;
-  const banner = verdict(detail, Math.abs(gap).toFixed(1));
+  const { units } = user.prefs;
+  // A run that goes by time is judged on time (statusOf), so its gap is in minutes.
+  const byTime = run?.duration_s !== undefined;
+  // From the figures as shown, so "5.2 km" against "5.0" always reads "+0.2".
+  const gap =
+    run && recorded
+      ? byTime
+        ? Math.round(recorded.duration_s / 60) - Math.round(run.duration_s! / 60)
+        : Number(dist(recorded.distance_m, units)) - Number(dist(planned_m, units))
+      : 0;
+  const gapText = byTime ? `${Math.abs(gap)} min` : `${Math.abs(gap).toFixed(1)} ${units}`;
+  const banner = verdict(detail, gapText, byTime, units);
+  const judged = status === "done" || status === "short" || status === "over";
+  const gapPill = judged && { label: `${gap < 0 ? "-" : "+"}${gapText}`, onPlan: status === "done" };
   // Back goes to the week it was opened from, otherwise to Today.
   const back = from === "week" ? `/week?start=${weekBounds(moved, date)?.start ?? mondayOf(date)}` : "/";
 
@@ -130,21 +156,22 @@ async function Detail({
           <div className="grid grid-cols-2 gap-2.5">
             <Tile
               label="Distance"
-              value={recorded && km(recorded.distance_m)}
-              unit="km"
-              plan={run && [`Plan ${km(planned_m)} km`, changedNote(run)].filter(Boolean).join(". ")}
-              pill={
-                (status === "done" || status === "short" || status === "over") && {
-                  label: `${gap < 0 ? "−" : "+"}${Math.abs(gap).toFixed(1)} km`,
-                  onPlan: status === "done",
-                }
-              }
+              value={recorded && dist(recorded.distance_m, units)}
+              unit={units}
+              plan={run && [`Plan ${byTime ? "~" : ""}${dist(planned_m, units)} ${units}`, changedNote(run, units)].filter(Boolean).join(". ")}
+              pill={!byTime && gapPill}
+            />
+            <Tile
+              label="Time"
+              value={recorded && clock(recorded.duration_s)}
+              plan={byTime ? `Plan ${runTime(run.duration_s!)}` : undefined}
+              pill={byTime && gapPill}
             />
             <Tile
               label="Pace"
-              value={recorded?.pace_s_per_km != null ? pace(recorded.pace_s_per_km) : undefined}
-              unit="/km"
-              plan={run?.pace_s_per_km !== undefined ? `Plan ${paceTarget(run.pace_s_per_km)}` : undefined}
+              value={recorded?.pace_s_per_km != null ? paceIn(recorded.pace_s_per_km, units) : undefined}
+              unit={perUnit(units)}
+              plan={run?.pace_s_per_km !== undefined ? `Plan ${paceTarget(run.pace_s_per_km, units)}` : undefined}
               pill={
                 detail.pace && {
                   label: { fast: "Faster", on: "On target", slow: "Slower" }[detail.pace],
@@ -156,12 +183,13 @@ async function Detail({
               label="Avg heart rate"
               value={recorded?.avg_hr != null ? String(recorded.avg_hr) : undefined}
               unit="bpm"
-              plan={run?.zone && zone && `Plan ${zoneLabel(run.zone)} · ${zone[0]}–${zone[1]}`}
+              plan={run?.zone && zone && `Plan ${zoneLabel(run.zone)} · ${zone[0]}-${zone[1]}`}
               pill={hr && { label: { below: "Below zone", in: "In zone", above: "Above zone" }[hr], onPlan: hr === "in" }}
             />
-            <Tile label="Time" value={recorded && clock(recorded.duration_s)} />
           </div>
         )}
+
+        {recorded && <CheckIn key={date} action={saveCheckInFor.bind(null, date)} saved={savedCheckIn(user.id, date)} />}
 
         {recorded && <RunData details={detailsOn(user.id, activities)} plan={moved} run={run} recorded={recorded} />}
 
@@ -185,7 +213,6 @@ async function Detail({
             warnings={moveWarnings(moved, date)}
           />
         )}
-        {recorded && <CheckIn key={date} action={saveCheckInFor.bind(null, date)} saved={savedCheckIn(user.id, date)} />}
       </div>
     </>
   );
@@ -299,7 +326,7 @@ function RunData({
         {hrValues.length > 1 && recorded.avg_hr !== null && (
           <Part
             title="Heart rate"
-            note={hrBand && run?.zone ? `Shaded: ${zoneLabel(run.zone)} ${hrBand[0]}–${hrBand[1]}` : undefined}
+            note={hrBand && run?.zone ? `Shaded: ${zoneLabel(run.zone)} ${hrBand[0]}-${hrBand[1]}` : undefined}
           >
             <LineChart
               kind="hr"
@@ -316,20 +343,20 @@ function RunData({
         )}
 
         {details.laps.length > 1 && (
-          <Part title="Laps" note={kinds ? "Named from their pace" : "As your watch recorded them"}>
+          <Fold title="Laps" note={kinds ? "Named from their pace" : "As your watch recorded them"}>
             <Laps laps={details.laps} kinds={kinds} target={repBand} />
-          </Part>
+          </Fold>
         )}
 
         {splits.length > 0 && (
-          <Part
+          <Fold
             title="Splits"
             note={`${runBand ? "Longer bar is faster, green on target" : "Longer bar is faster"}${
               fastest ? `. Fastest: km ${fastest.km}, ${pace(fastest.pace_s_per_km)}` : ""
             }`}
           >
             <Splits splits={splits} target={runBand} />
-          </Part>
+          </Fold>
         )}
       </div>
     </section>
@@ -345,6 +372,24 @@ function Part({ title, note, children }: { title: string; note?: string; childre
       </div>
       {children}
     </section>
+  );
+}
+
+/** A Part closed by default, for the long tables (laps, splits): the title opens it. */
+function Fold({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <details className="group py-4 last:pb-0">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-button focus-visible:outline-2 focus-visible:outline-accent">
+        <span className="flex-1">
+          <span className="block font-semibold">{title}</span>
+          {note && <span className="block text-xs text-muted">{note}</span>}
+        </span>
+        <span className="rotate-90 transition-transform group-open:-rotate-90">
+          <Chevron />
+        </span>
+      </summary>
+      <div className="mt-3">{children}</div>
+    </details>
   );
 }
 
@@ -365,30 +410,41 @@ function savedCheckIn(userId: string, date: string) {
 }
 
 /** The headline: plainly on plan, or gently how it differed. `gap` is the distance off plan, as shown. */
-function verdict({ run, planned_m, recorded, status, hr }: RunDetail, gap: string): { tone: Tone; title: string; body: string } {
+function verdict(
+  { run, planned_m, recorded, status, hr }: RunDetail,
+  gap: string,
+  byTime: boolean,
+  units: Units,
+): { tone: Tone; title: string; body: string } {
   const zone = run?.zone ? zoneLabel(run.zone) : "";
   const word = hr === "above" ? "above" : hr === "below" ? "under" : undefined;
   const hrNote = word ? ` Average heart rate was ${word} ${zone}.` : "";
+  const on = byTime ? "On time" : "On distance";
 
   switch (status) {
     case "rest":
       return { tone: "plain", title: "Rest day", body: "Nothing planned. Enjoy it." };
     case "upcoming":
-      return recorded
-        ? { tone: "plain", title: "Under way", body: `${km(recorded.distance_m)} of ${km(planned_m)} km so far.` }
-        : { tone: "plain", title: "Planned", body: "The details show up here once your run syncs." };
+      if (!recorded) return { tone: "plain", title: "Planned", body: "The details show up here once your run syncs." };
+      return {
+        tone: "plain",
+        title: "Under way",
+        body: byTime
+          ? `${runTime(recorded.duration_s)} of ${runTime(run!.duration_s!)} so far.`
+          : `${dist(recorded.distance_m, units)} of ${dist(planned_m, units)} ${units} so far.`,
+      };
     case "missed":
       return { tone: "off", title: "Not recorded", body: "No run synced for this day. Skipped is fine." };
     case "extra":
       return { tone: "off", title: "Bonus run", body: "Not in the plan. Keep the next one easy." };
     case "short":
-      return { tone: "off", title: "A bit short", body: `${gap} km short, that's fine.${hrNote}` };
+      return { tone: "off", title: "A bit short", body: `${gap} short, that's fine.${hrNote}` };
     case "over":
-      return { tone: "off", title: "A bit long", body: `${gap} km over, keep the next one easy.${hrNote}` };
+      return { tone: "off", title: "A bit long", body: `${gap} over, keep the next one easy.${hrNote}` };
   }
-  if (hr === "above") return { tone: "off", title: "Heart rate ran high", body: `On distance.${hrNote} Ease the pace next time.` };
-  if (hr === "below") return { tone: "off", title: "Easier than planned", body: `On distance.${hrNote}` };
-  const body = hr === "in" ? `On distance, and your average heart rate was in ${zone}.` : "On distance.";
+  if (hr === "above") return { tone: "off", title: "Heart rate ran high", body: `${on}.${hrNote} Ease the pace next time.` };
+  if (hr === "below") return { tone: "off", title: "Easier than planned", body: `${on}.${hrNote}` };
+  const body = hr === "in" ? `${on}, and your average heart rate was in ${zone}.` : `${on}.`;
   return { tone: "on", title: "Right on plan", body };
 }
 
@@ -410,7 +466,7 @@ function Tile({
     <div className="flex flex-col gap-1 rounded-card border border-line bg-surface p-3.5">
       <p className="text-xs text-muted">{label}</p>
       <p className="text-2xl font-bold">
-        {value ?? "–"}
+        {value ?? "-"}
         {unit && value !== undefined && <span className="text-sm font-medium text-muted"> {unit}</span>}
       </p>
       {plan && <p className="text-xs text-muted">{plan}</p>}

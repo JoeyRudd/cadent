@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { BackLink } from "@/components/BackLink";
+import { ICON_BUTTON } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { changedPlan } from "@/lib/changes";
 import { checkPlan } from "@/lib/check";
@@ -53,8 +55,26 @@ async function Findings() {
 
   return (
     <>
-      <p className="text-muted">Plan check</p>
-      <h1 className="mt-1 text-2xl font-semibold">{plan.name}</h1>
+      <header className="flex items-center gap-3">
+        <BackLink href="/week" label="Back to Week" className={ICON_BUTTON}>
+          <svg
+            aria-hidden="true"
+            className="size-5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M15 6l-6 6 6 6" />
+          </svg>
+        </BackLink>
+        <div>
+          <p className="text-sm text-muted">Plan check</p>
+          <h1 className="text-2xl font-semibold">{plan.name}</h1>
+        </div>
+      </header>
 
       <div className="mt-6 space-y-4">
         <Summary findings={findings} />
@@ -129,11 +149,11 @@ function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-/** "2026-10-19" → "Oct 19 – Oct 25" (plan dates are UTC midnight, like format.ts). */
+/** "2026-10-19" → "Oct 19 to Oct 25" (plan dates are UTC midnight, like format.ts). */
 function weekRange(start: string): string {
   const format = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const first = new Date(start);
   const last = new Date(first);
   last.setUTCDate(first.getUTCDate() + 6);
-  return `${format.format(first)} – ${format.format(last)}`;
+  return `${format.format(first)} to ${format.format(last)}`;
 }

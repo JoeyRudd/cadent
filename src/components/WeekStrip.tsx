@@ -1,9 +1,8 @@
 import Link from "next/link";
 
 import { Chevron } from "@/components/Chevron";
-import { Stat } from "@/components/Stat";
 import { ROW_LINK } from "@/components/iconButton";
-import { hoursMinutes, km, pace, weekProgress, weekday } from "@/lib/format";
+import { dist, hoursMinutes, weekProgress, weekday, type Prefs } from "@/lib/format";
 import type { DayStatus, Week, WeekDay } from "@/lib/week";
 
 // On and off plan as on the Week page's pills.
@@ -17,25 +16,28 @@ const CIRCLES: Record<DayStatus, string> = {
   upcoming: "border border-line bg-surface text-ink",
 };
 
-/** What goes inside a day's circle: what's planned, what was run, or a mark. */
-function circleText(day: WeekDay): string {
+/** What goes inside a day's circle: what's planned, what was run (minutes or distance), or a mark. */
+function circleText(day: WeekDay, prefs: Prefs): string {
   if (day.status === "rest") return "Off";
-  if (day.status === "missed") return "–";
-  return km(day.status === "upcoming" ? day.planned_m : day.actual_m);
+  if (day.status === "missed") return "-";
+  const upcoming = day.status === "upcoming";
+  if (prefs.measure === "time") return String(Math.round((upcoming ? day.planned_s : day.duration_s) / 60));
+  return dist(upcoming ? day.planned_m : day.actual_m, prefs.units);
 }
 
-// This week at a glance: distance done against the plan, time, pace and runs, then one circle per
-// day that opens its run. `previous` is last week's totals, for the line at the bottom.
-export function WeekStrip({
-  week,
-  today,
-  previous,
-}: {
-  week: Week;
-  today: string;
-  previous?: { planned_m: number; actual_m: number };
-}) {
-  const percent = week.planned_m > 0 ? Math.min(100, (week.actual_m / week.planned_m) * 100) : 0;
+/** The week's total done and planned, and their unit: "3:10" of "5:10" h, or "32.0" of "48.0" km. */
+export function weekTotals(week: Week, prefs: Prefs): { done: string; planned: string; unit: string } {
+  if (prefs.measure === "time") return { done: hoursMinutes(week.duration_s), planned: hoursMinutes(week.planned_s), unit: "h" };
+  return { done: dist(week.actual_m, prefs.units), planned: dist(week.planned_m, prefs.units), unit: prefs.units };
+}
+
+// This week at a glance: done against the plan, then one circle per day that opens its run.
+export function WeekStrip({ week, today, prefs }: { week: Week; today: string; prefs: Prefs }) {
+  const byTime = prefs.measure === "time";
+  const planned = byTime ? week.planned_s : week.planned_m;
+  const done = byTime ? week.duration_s : week.actual_m;
+  const percent = planned > 0 ? Math.min(100, (done / planned) * 100) : 0;
+  const totals = weekTotals(week, prefs);
 
   return (
     <section className="flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
@@ -52,15 +54,20 @@ export function WeekStrip({
 
       <div>
         <p className="flex items-baseline gap-1.5">
-          <span className="text-4xl font-bold">{km(week.actual_m)}</span>
-          <span className="text-muted">of {km(week.planned_m)} km</span>
+          <span className="text-4xl font-bold">{totals.done}</span>
+          <span className="text-muted">
+            of {totals.planned} {totals.unit}
+          </span>
         </p>
-        <p className="mt-0.5 text-sm text-muted">{weekProgress(week, today)}</p>
+        <p className="mt-0.5 text-sm text-muted">
+          {weekProgress(week, today, prefs)} · {week.runs_done} of {week.runs_planned} runs
+          {week.lifts_planned > 0 && `, ${week.lifts_done} of ${week.lifts_planned} lifts`}
+        </p>
       </div>
 
       <div
         role="progressbar"
-        aria-label="Distance this week"
+        aria-label={byTime ? "Running time this week" : "Distance this week"}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(percent)}
@@ -68,12 +75,6 @@ export function WeekStrip({
       >
         {/* The fill width is data, so it can't be a class. */}
         <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
-      </div>
-
-      <div className="grid grid-cols-3 gap-3">
-        <Stat value={`${week.runs_done} of ${week.runs_planned}`} label="Runs" />
-        <Stat value={week.runs_done > 0 ? hoursMinutes(week.duration_s) : null} unit="h" label="Time" />
-        <Stat value={week.pace_s_per_km === null ? null : pace(week.pace_s_per_km)} unit="/km" label="Avg pace" />
       </div>
 
       <ol className="-mx-2 grid grid-cols-7">
@@ -94,7 +95,7 @@ export function WeekStrip({
                   isToday ? "bg-accent text-on-accent" : CIRCLES[day.status]
                 }`}
               >
-                {circleText(day)}
+                {circleText(day, prefs)}
               </span>
             </>
           );
@@ -112,12 +113,7 @@ export function WeekStrip({
           );
         })}
       </ol>
-
-      {previous && (
-        <p className="text-sm text-muted">
-          Last week {km(previous.actual_m)} of {km(previous.planned_m)} km
-        </p>
-      )}
+      {byTime && <p className="text-xs text-muted">Minutes per day.</p>}
     </section>
   );
 }

@@ -2,20 +2,22 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { moveRun } from "@/app/run/[date]/actions";
 import { AskClaude } from "@/components/AskClaude";
-import { ICON_BUTTON } from "@/components/iconButton";
+import { Chevron } from "@/components/Chevron";
+import { ICON_BUTTON, ROW_LINK } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { Stat } from "@/components/Stat";
-import { WeekBoard } from "@/components/WeekBoard";
-import { WeekPicker } from "@/components/WeekPicker";
+import { WeekDayRow } from "@/components/WeekDayRow";
+import { weekTotals } from "@/components/WeekStrip";
 import { activitiesBetween } from "@/lib/activities";
-import { hoursMinutes, km, pace, shortDate, weekProgress, weeksAway } from "@/lib/format";
-import { currentPlan, moveTargets } from "@/lib/moves";
+import { changedPlan } from "@/lib/changes";
+import { checkPlan } from "@/lib/check";
+import { paceIn, perUnit, shortDate, target, weekProgress, weeksAway, type Prefs } from "@/lib/format";
+import { currentPlan } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
-import { localDate, runOn, type Plan } from "@/lib/plan";
+import { localDate } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
-import { addDays, dayParam, mondayOf, neighbourWeeks, planTotals, weekBounds, weekOf, type Week } from "@/lib/week";
+import { addDays, dayParam, mondayOf, neighbourWeeks, weekBounds, weekOf, type Week } from "@/lib/week";
 
 export default function WeekPage({ searchParams }: PageProps<"/week">) {
   return (
@@ -33,8 +35,7 @@ function WeekPlaceholder() {
     <div aria-hidden="true">
       <div className="h-14" />
       <div className="h-11" />
-      <div className="h-28 rounded-card bg-surface" />
-      <div className="mt-4 h-64 rounded-card bg-surface" />
+      <div className="h-48 rounded-card bg-surface" />
       <div className="mt-4 h-96 rounded-card bg-surface" />
     </div>
   );
@@ -53,15 +54,12 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
   if (!plan) return <NoPlan />;
   const day = dayParam(param) ?? today;
   const bounds = weekBounds(plan, day);
-  // The whole plan's runs at once: the strip of weeks shows each week's total.
-  const activities = activitiesBetween(user.id, plan.weeks[0].start, addDays(plan.weeks[plan.weeks.length - 1].start, 6));
-  const week = bounds && weekOf(plan, activities, today, day);
   const start = bounds?.start ?? mondayOf(day);
+  const activities = activitiesBetween(user.id, addDays(start, -7), addDays(start, 6));
+  const week = bounds && weekOf(plan, activities, today, day);
+  const previous = bounds && weekOf(plan, activities, today, addDays(start, -7));
   const thisWeek = weekBounds(plan, today)?.start ?? mondayOf(today);
   const { prev, next } = neighbourWeeks(plan, start);
-
-  const totals = planTotals(plan, activities);
-  const previous = totals.find((w) => w.start === addDays(start, -7));
   const last = plan.weeks[plan.weeks.length - 1].index;
 
   const header = (
@@ -96,10 +94,17 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
         )}
       </div>
 
-      <WeekPicker weeks={totals} shown={start} thisWeek={thisWeek} />
       {week ? (
         <>
-          <Summary week={week} today={today} previous={previous} />
+          <Summary week={week} today={today} previous={previous} prefs={user.prefs} />
+          <PlanWarnings userId={user.id} week={week} />
+          <ol className="mt-4 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+            {week.days.map((d) => (
+              <li key={d.date}>
+                <WeekDayRow day={d} isToday={d.date === today} prefs={user.prefs} />
+              </li>
+            ))}
+          </ol>
           {connectorUrls() && (
             <div className="mt-4">
               <AskClaude
@@ -116,38 +121,39 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
     </>
   );
 
-  if (!week) return header;
+  return header;
+}
+
+/** One line when the safety rules have something to say about this week's runs, opening Plan check. */
+function PlanWarnings({ userId, week }: { userId: string; week: Week }) {
+  const current = changedPlan(userId);
+  if (!current) return null;
+  const findings = checkPlan(current.plan, current.history).filter((f) => week.start <= f.day && f.day <= week.end);
+  if (findings.length === 0) return null;
+  const errors = findings.some((f) => f.severity === "error");
   return (
-    <WeekBoard
-      key={week.start}
-      days={week.days}
-      today={today}
-      targets={movableRuns(currentPlan(user.id) ?? plan, week)}
-      move={moveRun}
-      prev={prev && weekHref(prev)}
-      next={next && weekHref(next)}
+    <Link
+      href="/check"
+      className={`mt-4 flex min-h-11 items-center gap-2 rounded-card border border-line bg-surface px-4 py-3 ${ROW_LINK}`}
     >
-      {header}
-    </WeekBoard>
+      <span className={`flex-1 font-medium ${errors ? "text-warning" : "text-off-plan"}`}>
+        {findings.length === 1 ? "1 safety note" : `${findings.length} safety notes`} on this week
+      </span>
+      <Chevron />
+    </Link>
   );
 }
 
-/**
- * For each day whose run can move, the days it can move to. `placed` is the plan with the runner's own moves
- * but not the ones lining it up with Garmin: those runs stay put. A recorded run stays put unless it was moved there.
- */
-function movableRuns(placed: Plan, week: Week): Record<string, string[]> {
-  const movable = week.days.filter(
-    (d) => runOn(placed, d.date) && d.runs.length > 0 && (d.actual_m === 0 || d.runs.some((r) => r.planned_date)),
-  );
-  return Object.fromEntries(movable.map((d) => [d.date, moveTargets(placed, d.date)]));
-}
-
-/** The week's one number, then runs, time and pace (or, for a week to come, what's planned). */
-function Summary({ week, today, previous }: { week: Week; today: string; previous?: { actual_m: number } }) {
+/** The week's one number (time or distance, prefs), then runs, lifts and pace (or, for a week to come, what's planned). */
+function Summary({ week, today, previous, prefs }: { week: Week; today: string; previous?: Week; prefs: Prefs }) {
   const future = week.start > today;
-  const percent = week.planned_m > 0 ? Math.min(100, (week.actual_m / week.planned_m) * 100) : 0;
-  const longest = Math.max(0, ...week.days.flatMap((d) => d.runs.map((r) => r.distance_m)));
+  const byTime = prefs.measure === "time";
+  const planned = byTime ? week.planned_s : week.planned_m;
+  const done = byTime ? week.duration_s : week.actual_m;
+  const percent = planned > 0 ? Math.min(100, (done / planned) * 100) : 0;
+  const totals = weekTotals(week, prefs);
+  const longest = week.days.flatMap((d) => d.runs).find((r) => r.type === "long");
+  const lifts = week.lifts_planned > 0 ? `${week.lifts_done} of ${week.lifts_planned}` : null;
 
   return (
     <section className="mt-4 flex flex-col gap-3.5 rounded-card bg-surface p-6">
@@ -155,21 +161,21 @@ function Summary({ week, today, previous }: { week: Week; today: string; previou
         <p className="text-4xl font-bold">
           {future ? (
             <>
-              {km(week.planned_m)} <span className="text-xl font-medium text-muted">km planned</span>
+              {totals.planned} <span className="text-xl font-medium text-muted">{totals.unit} planned</span>
             </>
           ) : (
             <>
-              {km(week.actual_m)} <span className="text-xl font-medium text-muted">/ {km(week.planned_m)} km</span>
+              {totals.done} <span className="text-xl font-medium text-muted">/ {totals.planned} {totals.unit}</span>
             </>
           )}
         </p>
-        <p className="mt-2 text-muted">{weekProgress(week, today)}</p>
+        <p className="mt-2 text-muted">{weekProgress(week, today, prefs)}</p>
       </div>
 
       {!future && (
         <div
           role="progressbar"
-          aria-label="Distance this week"
+          aria-label={byTime ? "Running time this week" : "Distance this week"}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(percent)}
@@ -184,23 +190,25 @@ function Summary({ week, today, previous }: { week: Week; today: string; previou
         {future ? (
           <>
             <Stat value={String(week.runs_planned)} label="Runs planned" />
-            <Stat value={longest > 0 ? km(longest) : null} unit="km" label="Long run" />
-            <Stat value={String(week.days.reduce((n, d) => n + d.lifts.length, 0))} label="Lifts" />
+            <Stat value={longest ? target(longest, prefs).value : null} unit={longest && target(longest, prefs).unit} label="Long run" />
+            <Stat value={String(week.lifts_planned)} label="Lifts" />
           </>
         ) : (
           <>
             <Stat value={`${week.runs_done} of ${week.runs_planned}`} label="Runs" />
-            <Stat value={week.runs_done > 0 ? hoursMinutes(week.duration_s) : null} unit="h" label="Time" />
-            <Stat value={week.pace_s_per_km === null ? null : pace(week.pace_s_per_km)} unit="/km" label="Avg pace" />
+            <Stat value={lifts} label="Lifts" />
+            <Stat
+              value={week.pace_s_per_km === null ? null : paceIn(week.pace_s_per_km, prefs.units)}
+              unit={perUnit(prefs.units)}
+              label="Avg pace"
+            />
           </>
         )}
       </div>
 
-      {!future && previous && (
+      {!future && previous && previous.duration_s > 0 && (
         <p className="text-sm text-muted">
-          Last week {km(previous.actual_m)} km
-          {/* A week still going would always look behind, so only a finished one gets the difference. */}
-          {week.end < today && ` (${week.actual_m >= previous.actual_m ? "+" : "−"}${km(Math.abs(week.actual_m - previous.actual_m))})`}
+          Last week {weekTotals(previous, prefs).done} {weekTotals(previous, prefs).unit}
         </p>
       )}
     </section>

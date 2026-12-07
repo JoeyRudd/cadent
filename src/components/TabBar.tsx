@@ -9,7 +9,7 @@ import { FOCUS_RING } from "@/components/iconButton";
 const TABS = [
   { href: "/", label: "Today" },
   { href: "/week", label: "Week" },
-  { href: "/check", label: "Plan check" },
+  { href: "/settings", label: "Settings" },
 ];
 
 // Fixed bottom tabs, thumb-reachable on a phone. Client-side only to read the current path.
@@ -28,8 +28,9 @@ function ActiveTabs() {
   const fromWeek = useSearchParams().get("from") === "week";
   // Nowhere to go before signing in.
   if (pathname === "/login" || pathname === "/signup") return null;
-  // A run belongs to the tab it was opened from.
-  return <Tabs active={pathname.startsWith("/run/") ? (fromWeek ? "/week" : "/") : pathname} />;
+  // A run belongs to the tab it was opened from; Plan check is reached from Week.
+  if (pathname.startsWith("/run/")) return <Tabs active={fromWeek ? "/week" : "/"} />;
+  return <Tabs active={pathname === "/check" ? "/week" : pathname} />;
 }
 
 function Tabs({ active }: { active?: string }) {

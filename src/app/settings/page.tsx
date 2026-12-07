@@ -1,12 +1,13 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AppearancePicker } from "@/components/AppearancePicker";
 import { ChoicePicker } from "@/components/ChoicePicker";
-import { BackLink } from "@/components/BackLink";
 import { ClaudeConnect } from "@/components/ClaudeConnect";
 import { GarminConnect } from "@/components/GarminConnect";
-import { ICON_BUTTON, INPUT, SECONDARY_BUTTON } from "@/components/iconButton";
+import { Chevron } from "@/components/Chevron";
+import { INPUT, ROW_LINK, SECONDARY_BUTTON } from "@/components/iconButton";
 import { PlanImport } from "@/components/PlanImport";
 import { dayLabel } from "@/lib/format";
 import { garminAccount } from "@/lib/garmin";
@@ -20,23 +21,7 @@ import { savePrefs, saveTimeZone } from "./actions";
 export default function Settings() {
   return (
     <main className="mx-auto max-w-md px-5 py-7">
-      <header className="flex items-center gap-3">
-        <BackLink href="/" label="Back to Today" className={ICON_BUTTON}>
-          <svg
-            aria-hidden="true"
-            className="size-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M15 6l-6 6 6 6" />
-          </svg>
-        </BackLink>
-        <h1 className="text-2xl font-bold">Settings</h1>
-      </header>
+      <h1 className="text-2xl font-bold">Settings</h1>
 
       <section className="mt-4 flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
         <div>
@@ -150,7 +135,20 @@ async function Plan() {
   const user = await verifySession();
   const plan = getPlan(user.id);
   const current = plan && { name: plan.name, weeks: plan.weeks.length, race: dayLabel(plan.race.date) };
-  return <PlanImport current={current} />;
+  return (
+    <>
+      <PlanImport current={current} />
+      {plan && (
+        <Link
+          href="/check"
+          className={`mt-4 flex min-h-11 items-center gap-2 rounded-card border border-line bg-surface px-4.5 py-3 font-medium ${ROW_LINK}`}
+        >
+          <span className="flex-1">Check the plan against the safety rules</span>
+          <Chevron />
+        </Link>
+      )}
+    </>
+  );
 }
 
 // Reads the saved token, so it renders per request instead of at build time.
