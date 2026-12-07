@@ -26,6 +26,8 @@ export function TabBar() {
 function ActiveTabs() {
   const pathname = usePathname();
   const fromWeek = useSearchParams().get("from") === "week";
+  // Nowhere to go before signing in.
+  if (pathname === "/login" || pathname === "/signup") return null;
   // A run belongs to the tab it was opened from.
   return <Tabs active={pathname.startsWith("/run/") ? (fromWeek ? "/week" : "/") : pathname} />;
 }

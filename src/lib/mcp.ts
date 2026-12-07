@@ -8,7 +8,8 @@ import { changedPlan, MAX_M, MIN_M, tryChange } from "./changes";
 import { checkPlan } from "./check";
 import { checkInOn } from "./checkins";
 import { currentPlan, tryMove } from "./moves";
-import { isDay, plan, runOn } from "./plan";
+import { isDay, runOn } from "./plan";
+import { getPlan, NO_PLAN } from "./plans";
 import { kmSplits, lapKinds, recentRuns, runDetail, runStats, zoneTime } from "./run";
 import { addDays, planTotals, weekBounds, weekOf } from "./week";
 import { readinessOn, wellnessBetween } from "./wellness";
@@ -28,7 +29,7 @@ type Tool = {
   description: string;
   inputSchema: Json;
   annotations: Json;
-  call: (args: Json, today: string) => unknown;
+  call: (args: Json, today: string, userId: string) => unknown;
 };
 
 const day = (description: string) => ({ type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description });
@@ -59,9 +60,10 @@ const TOOLS: Tool[] = [
     description: "The plan's name, race, heart-rate zones, today's date, and every week's planned and run distance.",
     inputSchema: { type: "object", properties: {} },
     annotations: read,
-    call: (_args, today) => {
-      const current = currentPlan();
-      const activities = activitiesBetween(current.weeks[0].start, today);
+    call: (_args, today, userId) => {
+      const current = currentPlan(userId);
+      if (!current) return { error: NO_PLAN };
+      const activities = activitiesBetween(userId, current.weeks[0].start, today);
       return { today, name: current.name, race: current.race, zones: current.zones, weeks: planTotals(current, activities) };
     },
   },
@@ -72,13 +74,14 @@ const TOOLS: Tool[] = [
       "next to what Garmin recorded, the day's status, and any safety-rule findings. A moved run carries planned_date.",
     inputSchema: { type: "object", properties: { date: day("Any day in the week. Defaults to today.") } },
     annotations: read,
-    call: (args, today) => {
+    call: (args, today, userId) => {
       const date = dayArg(args, "date", today);
-      const current = currentPlan();
+      const current = currentPlan(userId);
+      if (!current) return { error: NO_PLAN };
       const bounds = weekBounds(current, date);
       if (!bounds) return { error: "That day is outside the plan.", plan_starts: current.weeks[0].start };
-      const findings = planFindings().filter((f) => bounds.start <= f.day && f.day <= bounds.end);
-      return { today, ...weekOf(current, activitiesBetween(bounds.start, bounds.end), today, date), findings };
+      const findings = planFindings(userId)?.filter((f) => bounds.start <= f.day && f.day <= bounds.end);
+      return { today, ...weekOf(current, activitiesBetween(userId, bounds.start, bounds.end), today, date), findings };
     },
   },
   {
@@ -88,16 +91,17 @@ const TOOLS: Tool[] = [
       "for workouts), time in each heart-rate zone, max HR, climb, cadence, and the runner's effort and pain check-in.",
     inputSchema: { type: "object", properties: { date: day("The day of the run.") }, required: ["date"] },
     annotations: read,
-    call: (args, today) => {
+    call: (args, today, userId) => {
       const date = dayArg(args, "date");
-      const current = currentPlan();
-      const activities = activitiesBetween(date, date);
-      const details = dayDetails(activities);
+      const current = currentPlan(userId);
+      if (!current) return { error: NO_PLAN };
+      const activities = activitiesBetween(userId, date, date);
+      const details = dayDetails(userId, activities);
       const kinds = details && lapKinds(details.laps);
       return {
         date,
         ...runDetail(current, activities, date, today),
-        check_in: checkInOn(date) ?? null,
+        check_in: checkInOn(userId, date) ?? null,
         ...(details && {
           stats: runStats(details),
           splits: kmSplits(details.points),
@@ -115,9 +119,11 @@ const TOOLS: Tool[] = [
       properties: { limit: { type: "integer", minimum: 1, maximum: MAX_RUNS, description: "How many days. Defaults to 10." } },
     },
     annotations: read,
-    call: (args, today) => {
+    call: (args, today, userId) => {
       const limit = countArg(args, "limit", MAX_RUNS, 10);
-      return { today, runs: recentRuns(currentPlan(), activitiesBetween(addDays(today, -120), today), today, limit) };
+      const current = currentPlan(userId);
+      if (!current) return { error: NO_PLAN };
+      return { today, runs: recentRuns(current, activitiesBetween(userId, addDays(today, -120), today), today, limit) };
     },
   },
   {
@@ -130,9 +136,9 @@ const TOOLS: Tool[] = [
       properties: { days: { type: "integer", minimum: 1, maximum: MAX_MORNINGS, description: "How many mornings. Defaults to 7." } },
     },
     annotations: read,
-    call: (args, today) => {
+    call: (args, today, userId) => {
       const days = countArg(args, "days", MAX_MORNINGS, 7);
-      const rows = wellnessBetween(addDays(today, -Math.max(days, 8)), today);
+      const rows = wellnessBetween(userId, addDays(today, -Math.max(days, 8)), today);
       return { today, last_night: readinessOn(rows, today) ?? null, mornings: rows.filter((r) => r.date > addDays(today, -days)) };
     },
   },
@@ -141,7 +147,10 @@ const TOOLS: Tool[] = [
     description: "Every safety-rule finding for the plan as it now stands (long-run spikes over 110% of the last 30 days, runs under 5 km).",
     inputSchema: { type: "object", properties: {} },
     annotations: read,
-    call: () => ({ findings: planFindings() }),
+    call: (_args, _today, userId) => {
+      const findings = planFindings(userId);
+      return findings ? { findings } : { error: NO_PLAN };
+    },
   },
   {
     name: "move_run",
@@ -154,7 +163,7 @@ const TOOLS: Tool[] = [
       required: ["from", "to"],
     },
     annotations: edit,
-    call: (args) => tryMove(dayArg(args, "from"), dayArg(args, "to")),
+    call: (args, _today, userId) => tryMove(userId, dayArg(args, "from"), dayArg(args, "to")),
   },
   {
     name: "change_run_distance",
@@ -171,27 +180,29 @@ const TOOLS: Tool[] = [
       required: ["date"],
     },
     annotations: edit,
-    call: (args, today) => {
+    call: (args, today, userId) => {
       const date = dayArg(args, "date");
       // The run's planned day, which changes are keyed by: it differs from `date` once the run has moved.
-      const planned = runOn(currentPlan(), date)?.planned_date ?? date;
-      if (args.reset !== true) return tryChange(planned, Number(args.distance_m), today, date);
-      tryChange(planned, undefined, today);
-      return { distance_m: runOn(plan, planned)?.distance_m };
+      const current = currentPlan(userId);
+      if (!current) return { error: NO_PLAN };
+      const planned = runOn(current, date)?.planned_date ?? date;
+      if (args.reset !== true) return tryChange(userId, planned, Number(args.distance_m), today, date);
+      tryChange(userId, planned, undefined, today);
+      return { distance_m: runOn(getPlan(userId) ?? current, planned)?.distance_m };
     },
   },
 ];
 
-/** The rules' findings, as the Plan check page shows them. */
-function planFindings() {
-  const { plan: changed, history } = changedPlan();
-  return checkPlan(changed, history);
+/** The rules' findings, as the Plan check page shows them. Undefined before the user has a plan. */
+function planFindings(userId: string) {
+  const current = changedPlan(userId);
+  return current && checkPlan(current.plan, current.history);
 }
 
 type Message = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Json };
 
-/** The reply to one JSON-RPC message, or undefined for a notification, which gets none. */
-export function handle(message: Message, today: string): Json | undefined {
+/** The reply to one JSON-RPC message, or undefined for a notification, which gets none. Tools read and edit `userId`'s data. */
+export function handle(message: Message, today: string, userId: string): Json | undefined {
   if (message.id === undefined || message.id === null) return undefined;
   const reply = (result: Json) => ({ jsonrpc: "2.0", id: message.id, result });
   const error = (code: number, text: string) => ({ jsonrpc: "2.0", id: message.id, error: { code, message: text } });
@@ -214,7 +225,7 @@ export function handle(message: Message, today: string): Json | undefined {
       const tool = TOOLS.find((t) => t.name === message.params?.name);
       if (!tool) return error(-32602, `No tool named ${String(message.params?.name)}.`);
       try {
-        const result = tool.call((message.params?.arguments ?? {}) as Json, today);
+        const result = tool.call((message.params?.arguments ?? {}) as Json, today, userId);
         const failed = typeof result === "object" && result !== null && "error" in result;
         return reply({ content: [{ type: "text", text: JSON.stringify(result) }], isError: failed });
       } catch (thrown) {

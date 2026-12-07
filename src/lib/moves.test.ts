@@ -113,11 +113,12 @@ describe("moveWarnings", () => {
 describe("saveMove", () => {
   it("saves, replaces and deletes a move", () => {
     const file = path.join(dir, "cadent.db");
-    expect(savedMoves(file)).toEqual({});
-    saveMove("2026-10-27", "2026-10-30", file);
-    saveMove("2026-10-27", "2026-10-26", file);
-    expect(savedMoves(file)).toEqual({ "2026-10-27": "2026-10-26" });
-    saveMove("2026-10-27", "2026-10-27", file);
-    expect(savedMoves(file)).toEqual({});
+    expect(savedMoves("user-a", file)).toEqual({});
+    saveMove("user-a", "2026-10-27", "2026-10-30", file);
+    saveMove("user-a", "2026-10-27", "2026-10-26", file);
+    expect(savedMoves("user-a", file)).toEqual({ "2026-10-27": "2026-10-26" });
+    expect(savedMoves("user-b", file)).toEqual({});
+    saveMove("user-a", "2026-10-27", "2026-10-27", file);
+    expect(savedMoves("user-a", file)).toEqual({});
   });
 });

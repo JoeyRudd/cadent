@@ -3,8 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { ClaudeApprove } from "@/components/ClaudeApprove";
-import { ownerError } from "@/lib/garmin";
 import { checkAuthorize, connectorUrls, type AuthorizeRequest } from "@/lib/oauth";
+import { verifySession } from "@/lib/session";
 
 import { allow } from "./actions";
 
@@ -12,8 +12,7 @@ export const metadata: Metadata = { title: "Connect Claude · Cadent" };
 
 const FIELDS = ["response_type", "client_id", "redirect_uri", "code_challenge", "code_challenge_method", "resource", "state"] as const;
 
-// Claude's OAuth authorization endpoint (lib/oauth.ts). On the tailnet URL only, so the owner's
-// Tailscale login is on the request.
+// Claude's OAuth authorization endpoint (lib/oauth.ts). The signed-in user is whose data Claude gets.
 export default function Connect({ searchParams }: PageProps<"/connect">) {
   return (
     <main className="mx-auto max-w-md px-5 py-7">
@@ -27,13 +26,14 @@ export default function Connect({ searchParams }: PageProps<"/connect">) {
 // Reads the request and the database, so it renders per request instead of at build time.
 async function Approval({ searchParams }: Pick<PageProps<"/connect">, "searchParams">) {
   await connection();
+  await verifySession();
   const params = await searchParams;
   const request: AuthorizeRequest = Object.fromEntries(
     FIELDS.flatMap((f) => (typeof params[f] === "string" ? [[f, params[f]]] : [])),
   );
   const urls = connectorUrls();
   const checked = urls ? checkAuthorize(request, urls) : { error: "The Claude connector is off." };
-  const problem = "error" in checked ? checked.error : await ownerError("Claude");
+  const problem = "error" in checked ? checked.error : undefined;
   // Only built once checkAuthorize matched redirect_uri to Claude's registered callback.
   const cancel = problem ? undefined : new URL(request.redirect_uri!);
   cancel?.searchParams.set("error", "access_denied");

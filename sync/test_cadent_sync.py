@@ -18,6 +18,8 @@ from cadent_sync import (
     to_details_row,
     to_row,
     to_wellness_row,
+    today_for,
+    tokens_dir,
 )
 
 
@@ -66,8 +68,8 @@ def test_save_is_idempotent_and_skips_non_runs():
         activity(activityId=2, activityType={"typeKey": "trail_running"}),
         activity(activityId=3, activityType={"typeKey": "cycling"}),
     ]
-    assert save(conn, activities) == 2
-    assert save(conn, activities) == 2
+    assert save(conn, "u1", activities) == 2
+    assert save(conn, "u1", activities) == 2
     assert conn.execute("SELECT id FROM activities ORDER BY id").fetchall() == [
         ("2",),
         ("21234567890",),
@@ -76,9 +78,21 @@ def test_save_is_idempotent_and_skips_non_runs():
 
 def test_save_updates_an_edited_activity():
     conn = sqlite3.connect(":memory:")
-    save(conn, [activity()])
-    save(conn, [activity(distance=10000.4)])
+    save(conn, "u1", [activity()])
+    save(conn, "u1", [activity(distance=10000.4)])
     assert conn.execute("SELECT distance_m FROM activities").fetchall() == [(10000,)]
+
+
+def test_save_keeps_each_users_rows_apart():
+    conn = sqlite3.connect(":memory:")
+    save(conn, "u1", [activity()])
+    save(conn, "u2", [activity(distance=5000)])
+    assert conn.execute(
+        "SELECT user_id, distance_m FROM activities ORDER BY user_id"
+    ).fetchall() == [
+        ("u1", 8047),
+        ("u2", 5000),
+    ]
 
 
 SPLITS = {
@@ -131,9 +145,11 @@ def test_missing_details_skips_runs_already_fetched_and_non_runs():
     conn = sqlite3.connect(":memory:")
     first, second = activity(activityId=1), activity(activityId=2)
     ride = activity(activityId=3, activityType={"typeKey": "cycling"})
-    assert missing_details(conn, [first, second, ride]) == ["1", "2"]
-    save_details(conn, to_details_row("1", SPLITS, DETAILS))
-    assert missing_details(conn, [first, second, ride]) == ["2"]
+    assert missing_details(conn, "u1", [first, second, ride]) == ["1", "2"]
+    save_details(conn, "u1", to_details_row("1", SPLITS, DETAILS))
+    assert missing_details(conn, "u1", [first, second, ride]) == ["2"]
+    # Another user hasn't fetched run 1 yet, whatever u1 has.
+    assert missing_details(conn, "u2", [first, second, ride]) == ["1", "2"]
 
 
 def test_to_wellness_row_maps_garmin_fields():
@@ -165,8 +181,10 @@ def test_to_wellness_row_allows_a_night_without_data():
 def test_save_wellness_upserts_by_date_and_keeps_values_a_resync_lacks():
     conn = sqlite3.connect(":memory:")
     sleep = {"dailySleepDTO": {"sleepTimeSeconds": 26400}}
-    save_wellness(conn, [to_wellness_row("2026-10-29", None, sleep, {"restingHeartRate": 55})])
-    save_wellness(conn, [to_wellness_row("2026-10-29", None, {}, {"restingHeartRate": 52})])
+    save_wellness(
+        conn, "u1", [to_wellness_row("2026-10-29", None, sleep, {"restingHeartRate": 55})]
+    )
+    save_wellness(conn, "u1", [to_wellness_row("2026-10-29", None, {}, {"restingHeartRate": 52})])
     assert conn.execute("SELECT date, sleep_s, rhr FROM wellness").fetchall() == [
         ("2026-10-29", 26400, 52)
     ]
@@ -184,8 +202,27 @@ def test_fetch_wellness_covers_today_and_the_days_before():
             return {"restingHeartRate": 50}
 
     today = date.today()
-    rows = fetch_wellness(FakeGarmin(), 7)
+    rows = fetch_wellness(FakeGarmin(), 7, today)
     assert [r["date"] for r in rows] == [(today - timedelta(days=n)).isoformat() for n in range(8)]
+
+
+def test_today_follows_the_users_time_zone_and_falls_back_to_the_servers():
+    conn = sqlite3.connect(":memory:")
+    assert today_for(conn, "u1") == date.today()  # no accounts table at all
+    conn.execute('CREATE TABLE "user" (id TEXT PRIMARY KEY, timeZone TEXT)')
+    conn.executemany(
+        'INSERT INTO "user" VALUES (?, ?)',
+        [
+            ("kiritimati", "Pacific/Kiritimati"),
+            ("baker", "Etc/GMT+12"),
+            ("bad", "Not/AZone"),
+            ("none", None),
+        ],
+    )
+    # UTC+14 and UTC-12 are never the same calendar day.
+    assert today_for(conn, "kiritimati") - today_for(conn, "baker") == timedelta(days=1)
+    for user in ("bad", "none", "missing"):
+        assert today_for(conn, user) == date.today()
 
 
 def run_main(monkeypatch, tmp_path, *args: str, stdin: str = "") -> int:
@@ -201,7 +238,89 @@ def run_main(monkeypatch, tmp_path, *args: str, stdin: str = "") -> int:
 
 
 def test_sync_without_a_token_exits_not_connected(monkeypatch, tmp_path):
-    assert run_main(monkeypatch, tmp_path) == NOT_CONNECTED
+    assert run_main(monkeypatch, tmp_path, "--user", "u1") == NOT_CONNECTED
+
+
+def test_sync_for_no_one_does_nothing(monkeypatch, tmp_path, capsys):
+    assert run_main(monkeypatch, tmp_path) == 0
+    assert "No one has connected Garmin" in capsys.readouterr().out
+
+
+def test_sync_refuses_a_database_that_predates_accounts(monkeypatch, tmp_path):
+    conn = sqlite3.connect(tmp_path / "cadent.db")
+    conn.execute("CREATE TABLE activities (id TEXT PRIMARY KEY, date TEXT)")
+    conn.commit()
+    conn.close()
+    assert "predates accounts" in str(run_main(monkeypatch, tmp_path, "--user", "u1"))
+
+
+@pytest.mark.parametrize("user", ["../x", "a/b", "", "a b"])
+def test_a_user_id_cannot_leave_the_tokens_folder(monkeypatch, tmp_path, user):
+    monkeypatch.setenv("GARMINTOKENS", str(tmp_path / "tokens"))
+    with pytest.raises(SystemExit):
+        tokens_dir(user)
+
+
+def connect_users(tmp_path, *users):
+    for user in users:
+        (tmp_path / "tokens" / user).mkdir(parents=True)
+        (tmp_path / "tokens" / user / "account.json").write_text("{}")
+
+
+def test_a_sync_with_no_user_covers_each_user_with_garmin_connected(monkeypatch, tmp_path):
+    connect_users(tmp_path, "u1", "u2")
+    (tmp_path / "tokens" / "stray").mkdir()  # a folder with no account isn't connected
+    synced = []
+    monkeypatch.setattr(
+        "cadent_sync.sync_user", lambda conn, user, days, nights: synced.append(user) or (0, 0)
+    )
+    assert run_main(monkeypatch, tmp_path) == 0
+    assert synced == ["u1", "u2"]
+
+
+def test_one_users_failed_sync_does_not_stop_the_others_but_fails_the_run(monkeypatch, tmp_path):
+    connect_users(tmp_path, "u1", "u2")
+    synced = []
+
+    def fake_sync(conn, user, days, nights):
+        if user == "u1":
+            raise TimeoutError("Garmin took too long")
+        synced.append(user)
+        return 0, 0
+
+    monkeypatch.setattr("cadent_sync.sync_user", fake_sync)
+    assert run_main(monkeypatch, tmp_path) == 1
+    assert synced == ["u2"]
+    # Not a rejected token, so u1 stays connected and is tried again next hour.
+    assert (tmp_path / "tokens" / "u1" / "account.json").exists()
+
+
+def test_a_failed_sync_for_one_named_user_is_not_swallowed(monkeypatch, tmp_path):
+    def fake_sync(conn, user, days, nights):
+        raise TimeoutError("Garmin took too long")
+
+    monkeypatch.setattr("cadent_sync.sync_user", fake_sync)
+    with pytest.raises(TimeoutError):
+        run_main(monkeypatch, tmp_path, "--user", "u1")
+
+
+def test_one_users_rejected_token_does_not_stop_the_others(monkeypatch, tmp_path):
+    from garminconnect.exceptions import GarminConnectAuthenticationError
+
+    connect_users(tmp_path, "u1", "u2")
+    synced = []
+
+    def fake_sync(conn, user, days, nights):
+        if user == "u1":
+            raise GarminConnectAuthenticationError("token rejected")
+        synced.append(user)
+        return 0, 0
+
+    monkeypatch.setattr("cadent_sync.sync_user", fake_sync)
+    assert run_main(monkeypatch, tmp_path) == 0
+    assert synced == ["u2"]
+    assert not (tmp_path / "tokens" / "u1" / "account.json").exists()
+    assert (tmp_path / "tokens" / "u2" / "account.json").exists()
 
 
 class FakeConnectGarmin:
@@ -232,9 +351,9 @@ def test_connect_saves_the_token_but_never_the_password(
 ):
     monkeypatch.setattr("garminconnect.Garmin", FakeConnectGarmin)
     login = json.dumps({"email": "joey@example.com", "password": password}) + "\n123456\n"
-    assert run_main(monkeypatch, tmp_path, "--connect", stdin=login) == code
+    assert run_main(monkeypatch, tmp_path, "--connect", "--user", "u1", stdin=login) == code
     assert capsys.readouterr().out.split() == ["mfa", reply]
-    tokens = tmp_path / "tokens"
+    tokens = tmp_path / "tokens" / "u1"
     saved = "".join(p.read_text() for p in tokens.iterdir()) if tokens.exists() else ""
     assert password not in saved
     assert ("Joey Rudd" in saved) == (reply == "connected")
@@ -243,9 +362,9 @@ def test_connect_saves_the_token_but_never_the_password(
 def test_disconnect_deletes_the_token_and_account(monkeypatch, tmp_path):
     monkeypatch.setattr("garminconnect.Garmin", FakeConnectGarmin)
     login = '{"email": "joey@example.com", "password": "right"}\n123456\n'
-    run_main(monkeypatch, tmp_path, "--connect", stdin=login)
-    assert run_main(monkeypatch, tmp_path, "--disconnect") == 0
-    assert list((tmp_path / "tokens").iterdir()) == []
+    run_main(monkeypatch, tmp_path, "--connect", "--user", "u1", stdin=login)
+    assert run_main(monkeypatch, tmp_path, "--disconnect", "--user", "u1") == 0
+    assert list((tmp_path / "tokens" / "u1").iterdir()) == []
 
 
 class FakeSyncGarmin:
@@ -268,12 +387,12 @@ def test_sync_marks_a_hand_saved_token_connected_and_clears_it_once_garmin_rejec
     seen = []
     monkeypatch.setattr(
         "cadent_sync.fetch",
-        lambda garmin, days: (
-            seen.append((tmp_path / "tokens" / "account.json").exists())
+        lambda garmin, days, today: (
+            seen.append((tmp_path / "tokens" / "u1" / "account.json").exists())
             or garmin.get_activities_by_date("", "")
         ),
     )
-    (tmp_path / "tokens").mkdir()
-    assert run_main(monkeypatch, tmp_path) == NOT_CONNECTED
+    (tmp_path / "tokens" / "u1").mkdir(parents=True)
+    assert run_main(monkeypatch, tmp_path, "--user", "u1") == NOT_CONNECTED
     assert seen == [True]
-    assert not (tmp_path / "tokens" / "account.json").exists()
+    assert not (tmp_path / "tokens" / "u1" / "account.json").exists()

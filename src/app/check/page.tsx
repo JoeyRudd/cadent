@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { NoPlan } from "@/components/NoPlan";
 import { changedPlan } from "@/lib/changes";
 import { checkPlan } from "@/lib/check";
 import { dayLabel } from "@/lib/format";
 import type { Finding } from "@/lib/rules";
+import { verifySession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Plan check · Cadent" };
 
@@ -37,7 +39,10 @@ function FindingsPlaceholder() {
 // Reads Garmin history from the database, so it renders per request instead of at build time.
 async function Findings() {
   await connection();
-  const { plan, history } = changedPlan();
+  const user = await verifySession();
+  const current = changedPlan(user.id);
+  if (!current) return <NoPlan />;
+  const { plan, history } = current;
   const findings = checkPlan(plan, history);
   const weeks = plan.weeks
     .map((week) => {

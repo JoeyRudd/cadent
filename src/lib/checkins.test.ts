@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { checkInOn, parseCheckIn, saveCheckIn } from "./checkins";
 
+const USER = "user-a";
 const dir = mkdtempSync(path.join(tmpdir(), "cadent-checkins-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -40,20 +41,29 @@ describe("parseCheckIn", () => {
 
 describe("check-ins", () => {
   it("reads nothing before the first save", () => {
-    expect(checkInOn("2026-10-27", path.join(dir, "missing.db"))).toBeUndefined();
+    expect(checkInOn(USER, "2026-10-27", path.join(dir, "missing.db"))).toBeUndefined();
   });
 
   it("creates the file and table, then replaces the day's check-in on a re-save", () => {
     const file = path.join(dir, "nested", "cadent.db");
-    saveCheckIn({ date: "2026-10-27", effort: 3, pain: false }, file);
-    expect(checkInOn("2026-10-27", file)).toEqual({ date: "2026-10-27", effort: 3, pain: false });
+    saveCheckIn(USER, { date: "2026-10-27", effort: 3, pain: false }, file);
+    expect(checkInOn(USER, "2026-10-27", file)).toEqual({ date: "2026-10-27", effort: 3, pain: false });
 
-    saveCheckIn({ date: "2026-10-27", effort: 7, pain: true }, file);
-    expect(checkInOn("2026-10-27", file)).toEqual({ date: "2026-10-27", effort: 7, pain: true });
-    expect(checkInOn("2026-10-28", file)).toBeUndefined();
+    saveCheckIn(USER, { date: "2026-10-27", effort: 7, pain: true }, file);
+    expect(checkInOn(USER, "2026-10-27", file)).toEqual({ date: "2026-10-27", effort: 7, pain: true });
+    expect(checkInOn(USER, "2026-10-28", file)).toBeUndefined();
+  });
+
+  it("keeps each user's check-ins to themselves", () => {
+    const file = path.join(dir, "shared.db");
+    saveCheckIn(USER, { date: "2026-10-27", effort: 3, pain: false }, file);
+    expect(checkInOn("user-b", "2026-10-27", file)).toBeUndefined();
+    saveCheckIn("user-b", { date: "2026-10-27", effort: 9, pain: true }, file);
+    expect(checkInOn(USER, "2026-10-27", file)).toEqual({ date: "2026-10-27", effort: 3, pain: false });
+    expect(checkInOn("user-b", "2026-10-27", file)).toEqual({ date: "2026-10-27", effort: 9, pain: true });
   });
 
   it("refuses an effort outside 1–10", () => {
-    expect(() => saveCheckIn({ date: "2026-10-27", effort: 11, pain: false }, path.join(dir, "cadent.db"))).toThrow();
+    expect(() => saveCheckIn(USER, { date: "2026-10-27", effort: 11, pain: false }, path.join(dir, "cadent.db"))).toThrow();
   });
 });

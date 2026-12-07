@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isDay, localDate, localHour, nextRun, sessionsOn, type Plan } from "./plan";
+import { DEFAULT_TIME_ZONE, isDay, isTimeZone, localDate, localHour, nextRun, sessionsOn, type Plan } from "./plan";
 
 // A two-week plan, so editing data/plan.json never breaks these tests.
 const plan: Plan = {
@@ -40,21 +40,29 @@ describe("isDay", () => {
 });
 
 describe("localDate", () => {
-  it("uses Toronto's date, not UTC's", () => {
-    expect(localDate(new Date("2026-10-28T03:30:00Z"))).toBe("2026-10-27");
+  it("uses the zone's date, not UTC's", () => {
+    expect(localDate(new Date("2026-10-28T03:30:00Z"), DEFAULT_TIME_ZONE)).toBe("2026-10-27");
+    expect(localDate(new Date("2026-10-28T03:30:00Z"), "Australia/Sydney")).toBe("2026-10-28");
   });
 
   it("handles the DST change (Nov 1, 2026)", () => {
-    expect(localDate(new Date("2026-11-01T04:30:00Z"))).toBe("2026-11-01");
-    expect(localDate(new Date("2026-11-02T04:30:00Z"))).toBe("2026-11-01");
+    expect(localDate(new Date("2026-11-01T04:30:00Z"), DEFAULT_TIME_ZONE)).toBe("2026-11-01");
+    expect(localDate(new Date("2026-11-02T04:30:00Z"), DEFAULT_TIME_ZONE)).toBe("2026-11-01");
+  });
+});
+
+describe("isTimeZone", () => {
+  it("accepts zone names and refuses anything else", () => {
+    expect(isTimeZone("Europe/London")).toBe(true);
+    for (const bad of ["", "Toronto", "Not/AZone", "UTC+5 "]) expect(isTimeZone(bad)).toBe(false);
   });
 });
 
 describe("localHour", () => {
-  it("is the hour in Toronto, 0 at midnight", () => {
-    expect(localHour(new Date("2026-10-30T16:30:00Z"))).toBe(12);
-    expect(localHour(new Date("2026-10-30T04:05:00Z"))).toBe(0);
-    expect(localHour(new Date("2026-10-30T03:59:00Z"))).toBe(23);
+  it("is the hour in the zone, 0 at midnight", () => {
+    expect(localHour(new Date("2026-10-30T16:30:00Z"), DEFAULT_TIME_ZONE)).toBe(12);
+    expect(localHour(new Date("2026-10-30T04:05:00Z"), DEFAULT_TIME_ZONE)).toBe(0);
+    expect(localHour(new Date("2026-10-30T03:59:00Z"), DEFAULT_TIME_ZONE)).toBe(23);
   });
 });
 

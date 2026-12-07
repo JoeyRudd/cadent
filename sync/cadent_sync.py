@@ -4,28 +4,34 @@ Cadent's SQLite database."""
 import argparse
 import json
 import os
+import re
 import sqlite3
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+# Every row belongs to one user (user_id). The app (src/lib/scope.ts) rebuilds the old one-user tables
+# into these shapes, and owns that migration; keep the three tables here in step with it.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS activities (
-  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  id TEXT NOT NULL,
   date TEXT NOT NULL,
   type TEXT NOT NULL,
   distance_m INTEGER NOT NULL,
   duration_s INTEGER NOT NULL,
-  avg_hr INTEGER
+  avg_hr INTEGER,
+  PRIMARY KEY (user_id, id)
 )
 """
 
 UPSERT = """
-INSERT INTO activities (id, date, type, distance_m, duration_s, avg_hr)
-VALUES (:id, :date, :type, :distance_m, :duration_s, :avg_hr)
-ON CONFLICT(id) DO UPDATE SET
+INSERT INTO activities (user_id, id, date, type, distance_m, duration_s, avg_hr)
+VALUES (:user_id, :id, :date, :type, :distance_m, :duration_s, :avg_hr)
+ON CONFLICT(user_id, id) DO UPDATE SET
   date = excluded.date,
   type = excluded.type,
   distance_m = excluded.distance_m,
@@ -37,19 +43,21 @@ ON CONFLICT(id) DO UPDATE SET
 # A re-sync that comes back empty keeps what an earlier sync stored.
 WELLNESS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS wellness (
-  date TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  date TEXT NOT NULL,
   hrv_ms INTEGER,
   hrv_week_ms INTEGER,
   hrv_status TEXT,
   sleep_s INTEGER,
-  rhr INTEGER
+  rhr INTEGER,
+  PRIMARY KEY (user_id, date)
 )
 """
 
 WELLNESS_UPSERT = """
-INSERT INTO wellness (date, hrv_ms, hrv_week_ms, hrv_status, sleep_s, rhr)
-VALUES (:date, :hrv_ms, :hrv_week_ms, :hrv_status, :sleep_s, :rhr)
-ON CONFLICT(date) DO UPDATE SET
+INSERT INTO wellness (user_id, date, hrv_ms, hrv_week_ms, hrv_status, sleep_s, rhr)
+VALUES (:user_id, :date, :hrv_ms, :hrv_week_ms, :hrv_status, :sleep_s, :rhr)
+ON CONFLICT(user_id, date) DO UPDATE SET
   hrv_ms = COALESCE(excluded.hrv_ms, hrv_ms),
   hrv_week_ms = COALESCE(excluded.hrv_week_ms, hrv_week_ms),
   hrv_status = COALESCE(excluded.hrv_status, hrv_status),
@@ -62,9 +70,11 @@ ON CONFLICT(date) DO UPDATE SET
 # Fetched once per run: the run detail screen only needs them as Garmin first recorded them.
 DETAILS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS details (
-  activity_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  activity_id TEXT NOT NULL,
   laps TEXT NOT NULL,
-  points TEXT NOT NULL
+  points TEXT NOT NULL,
+  PRIMARY KEY (user_id, activity_id)
 )
 """
 
@@ -142,36 +152,50 @@ def to_wellness_row(day: str, hrv: dict | None, sleep: dict | None, stats: dict 
     }
 
 
-def save(conn: sqlite3.Connection, activities: list[dict]) -> int:
-    rows = [to_row(a) for a in activities if is_run(a)]
+def check_scoped(conn: sqlite3.Connection) -> None:
+    """Refuses to write into tables the app hasn't yet rebuilt per user: the app does that when it starts."""
+    for table in ("activities", "wellness", "details"):
+        columns = [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
+        if columns and "user_id" not in columns:
+            sys.exit(
+                f"The {table} table predates accounts. Start Cadent once, then run the sync again."
+            )
+
+
+def save(conn: sqlite3.Connection, user_id: str, activities: list[dict]) -> int:
+    rows = [{**to_row(a), "user_id": user_id} for a in activities if is_run(a)]
     with conn:
         conn.execute(SCHEMA)
         conn.executemany(UPSERT, rows)
     return len(rows)
 
 
-def missing_details(conn: sqlite3.Connection, activities: list[dict]) -> list[str]:
-    """Ids of the runs in `activities` with no details row yet."""
+def missing_details(conn: sqlite3.Connection, user_id: str, activities: list[dict]) -> list[str]:
+    """Ids of the runs in `activities` with no details row yet for the user."""
     conn.execute(DETAILS_SCHEMA)
-    have = {row[0] for row in conn.execute("SELECT activity_id FROM details")}
+    have = {
+        row[0]
+        for row in conn.execute("SELECT activity_id FROM details WHERE user_id = ?", (user_id,))
+    }
     return [
         row["id"] for row in (to_row(a) for a in activities if is_run(a)) if row["id"] not in have
     ]
 
 
-def save_details(conn: sqlite3.Connection, row: dict) -> None:
+def save_details(conn: sqlite3.Connection, user_id: str, row: dict) -> None:
     with conn:
         conn.execute(DETAILS_SCHEMA)
         conn.execute(
-            "INSERT OR REPLACE INTO details (activity_id, laps, points) VALUES (:activity_id, :laps, :points)",
-            row,
+            "INSERT OR REPLACE INTO details (user_id, activity_id, laps, points)"
+            " VALUES (:user_id, :activity_id, :laps, :points)",
+            {**row, "user_id": user_id},
         )
 
 
-def save_wellness(conn: sqlite3.Connection, rows: list[dict]) -> int:
+def save_wellness(conn: sqlite3.Connection, user_id: str, rows: list[dict]) -> int:
     with conn:
         conn.execute(WELLNESS_SCHEMA)
-        conn.executemany(WELLNESS_UPSERT, rows)
+        conn.executemany(WELLNESS_UPSERT, [{**row, "user_id": user_id} for row in rows])
     return len(rows)
 
 
@@ -182,20 +206,40 @@ NOT_CONNECTED = 3
 ACCOUNT_FILE = "account.json"
 
 
-def tokens_dir() -> Path:
+def tokens_root() -> Path:
     return Path(os.environ.get("GARMINTOKENS") or "~/.garminconnect").expanduser()
 
 
-def login():
+def tokens_dir(user_id: str) -> Path:
+    """One folder per user. The id becomes part of a path, so only Better Auth's id characters are allowed
+    (the same pattern, and the same GARMINTOKENS default, as tokensRoot and userTokensDir in src/lib/scope.ts)."""
+    if not re.fullmatch(r"[\w-]+", user_id):
+        sys.exit("Not a user id.")
+    return tokens_root() / user_id
+
+
+def connected_users() -> list[str]:
+    """The users with a saved Garmin account: who a sync with no --user (host cron) covers."""
+    root = tokens_root()
+    if not root.is_dir():
+        return []
+    return sorted(
+        folder.name
+        for folder in root.iterdir()
+        if folder.is_dir() and (folder / ACCOUNT_FILE).exists()
+    )
+
+
+def login(user_id: str):
     """Signs in with the saved token only. The password is never stored, so there's nothing to fall back to."""
     from garminconnect import Garmin
 
     garmin = Garmin()
-    garmin.login(str(tokens_dir()))
+    garmin.login(str(tokens_dir(user_id)))
     return garmin
 
 
-def connect() -> None:
+def connect(user_id: str) -> None:
     """Logs in once with the email and password the app writes to stdin, then saves only Garmin's token.
 
     Talks to the app line by line on stdout: "mfa" asks for the code (read from the next stdin line),
@@ -212,7 +256,7 @@ def connect() -> None:
         print("mfa", flush=True)
         return sys.stdin.readline().strip()
 
-    tokens = tokens_dir()
+    tokens = tokens_dir(user_id)
     try:
         login_details = json.loads(sys.stdin.readline())
         garmin = Garmin(login_details["email"], login_details["password"], prompt_mfa=ask_mfa)
@@ -230,18 +274,27 @@ def connect() -> None:
     print("connected", flush=True)
 
 
-def disconnect() -> None:
-    """Deletes the saved token and account. Garmin's library names its own token file."""
+def disconnect(user_id: str) -> None:
+    """Deletes the user's saved token and account. Garmin's library names its own token file."""
     from garminconnect.client.tokens import token_file_path
 
-    tokens = tokens_dir()
+    tokens = tokens_dir(user_id)
     # Token first: if that fails, Settings still shows the account as connected, which it is.
     token_file_path(str(tokens)).unlink(missing_ok=True)
     (tokens / ACCOUNT_FILE).unlink(missing_ok=True)
 
 
-def fetch(garmin, days: int) -> list[dict]:
-    today = date.today()
+def today_for(conn: sqlite3.Connection, user_id: str) -> date:
+    """Today's date in the user's own time zone (their account's setting, which the app also reads)."""
+    try:
+        row = conn.execute('SELECT timeZone FROM "user" WHERE id = ?', (user_id,)).fetchone()
+        return datetime.now(ZoneInfo(row[0])).date()
+    except (sqlite3.OperationalError, TypeError, ValueError, ZoneInfoNotFoundError):
+        # No accounts table yet, no such user, or an unknown zone: the date where this runs.
+        return date.today()
+
+
+def fetch(garmin, days: int, today: date) -> list[dict]:
     start = today - timedelta(days=days)
     return garmin.get_activities_by_date(start.isoformat(), today.isoformat())
 
@@ -254,9 +307,8 @@ def fetch_details(garmin, activity_id: str) -> dict:
     )
 
 
-def fetch_wellness(garmin, days: int) -> list[dict]:
+def fetch_wellness(garmin, days: int, today: date) -> list[dict]:
     # Garmin dates overnight data by the morning you wake up, so "today" holds last night.
-    today = date.today()
     rows = []
     for n in range(days + 1):
         day = (today - timedelta(days=n)).isoformat()
@@ -266,6 +318,27 @@ def fetch_wellness(garmin, days: int) -> list[dict]:
             )
         )
     return rows
+
+
+def sync_user(
+    conn: sqlite3.Connection, user_id: str, days: int, wellness_days: int
+) -> tuple[int, int]:
+    """Syncs one user's runs, details and wellness; returns how many runs and nights were saved."""
+    account = tokens_dir(user_id) / ACCOUNT_FILE
+    garmin = login(user_id)
+    # Settings reads this file as "connected": keep it in step with whether the token works,
+    # including a token saved before Settings could connect.
+    if not account.exists():
+        account.write_text(json.dumps({"name": garmin.get_full_name()}))
+    # Runs first, so a failing wellness or details call never costs the runs.
+    today = today_for(conn, user_id)
+    activities = fetch(garmin, days, today)
+    count = save(conn, user_id, activities)
+    nights = save_wellness(conn, user_id, fetch_wellness(garmin, wellness_days, today))
+    # One run at a time, so each run's details are kept even if a later one fails.
+    for activity_id in missing_details(conn, user_id, activities):
+        save_details(conn, user_id, fetch_details(garmin, activity_id))
+    return count, nights
 
 
 def main() -> None:
@@ -278,6 +351,10 @@ def main() -> None:
         help="how many nights back to sync wellness (the app's Sync button only needs the latest)",
     )
     parser.add_argument(
+        "--user",
+        help="the Cadent user to act for; a sync without it covers every user with Garmin connected (host cron)",
+    )
+    parser.add_argument(
         "--connect",
         action="store_true",
         help="log in and save Garmin's token (used by the app's Settings; reads the login from stdin)",
@@ -288,41 +365,54 @@ def main() -> None:
         help="delete the saved token (used by the app's Settings)",
     )
     args = parser.parse_args()
+    if (args.connect or args.disconnect) and not args.user:
+        parser.error("--connect and --disconnect need --user")
     if args.connect:
-        connect()
+        connect(args.user)
         return
     if args.disconnect:
-        disconnect()
+        disconnect(args.user)
         return
 
     db_path = Path(os.environ.get("CADENT_DB") or REPO_ROOT / "data" / "cadent.db")
     db_path.parent.mkdir(parents=True, exist_ok=True)
     from garminconnect.exceptions import GarminConnectAuthenticationError
 
-    account = tokens_dir() / ACCOUNT_FILE
+    users = [args.user] if args.user else connected_users()
     conn = sqlite3.connect(db_path)
+    failed = False
     try:
-        garmin = login()
-        # Settings reads this file as "connected": keep it in step with whether the token works,
-        # including a token saved before Settings could connect.
-        if not account.exists():
-            account.write_text(json.dumps({"name": garmin.get_full_name()}))
-        # Runs first, so a failing wellness or details call never costs the runs.
-        activities = fetch(garmin, args.days)
-        count = save(conn, activities)
-        nights = save_wellness(conn, fetch_wellness(garmin, args.wellness_days))
-        # One run at a time, so each run's details are kept even if a later one fails.
-        for activity_id in missing_details(conn, activities):
-            save_details(conn, fetch_details(garmin, activity_id))
-    except GarminConnectAuthenticationError as error:
-        account.unlink(missing_ok=True)
-        print(f"Garmin isn't connected (connect it in Settings): {error}", file=sys.stderr)
-        sys.exit(NOT_CONNECTED)
+        check_scoped(conn)
+        for user_id in users:
+            try:
+                count, nights = sync_user(conn, user_id, args.days, args.wellness_days)
+            except GarminConnectAuthenticationError as error:
+                (tokens_dir(user_id) / ACCOUNT_FILE).unlink(missing_ok=True)
+                print(
+                    f"Garmin isn't connected for {user_id} (connect it in Settings): {error}",
+                    file=sys.stderr,
+                )
+                # Asked for one user: the app shows the message. A cron run carries on with the rest.
+                if args.user:
+                    sys.exit(NOT_CONNECTED)
+                continue
+            except Exception as error:
+                # Garmin timing out, a bad reply: one user's trouble mustn't stop the rest of a cron run.
+                if args.user:
+                    raise
+                failed = True
+                print(f"Sync failed for {user_id}: {error}", file=sys.stderr)
+                continue
+            print(
+                f"Synced {count} runs from the last {args.days} days and {nights} days of wellness"
+                f" for {user_id} to {db_path}"
+            )
     finally:
         conn.close()
-    print(
-        f"Synced {count} runs from the last {args.days} days and {nights} days of wellness to {db_path}"
-    )
+    if args.user is None and not users:
+        print("No one has connected Garmin yet.")
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

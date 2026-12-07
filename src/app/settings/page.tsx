@@ -5,9 +5,16 @@ import { AppearancePicker } from "@/components/AppearancePicker";
 import { BackLink } from "@/components/BackLink";
 import { ClaudeConnect } from "@/components/ClaudeConnect";
 import { GarminConnect } from "@/components/GarminConnect";
-import { ICON_BUTTON } from "@/components/iconButton";
+import { ICON_BUTTON, INPUT, SECONDARY_BUTTON } from "@/components/iconButton";
+import { PlanImport } from "@/components/PlanImport";
+import { dayLabel } from "@/lib/format";
 import { garminAccount } from "@/lib/garmin";
 import { claudeConnected, connectorUrls } from "@/lib/oauth";
+import { getPlan } from "@/lib/plans";
+import { verifySession } from "@/lib/session";
+
+import { signOut } from "../login/actions";
+import { saveTimeZone } from "./actions";
 
 export default function Settings() {
   return (
@@ -38,6 +45,14 @@ export default function Settings() {
         <AppearancePicker />
       </section>
 
+      <Suspense fallback={<div aria-hidden="true" className="mt-4 h-32 rounded-card bg-surface" />}>
+        <Account />
+      </Suspense>
+
+      <Suspense fallback={<div aria-hidden="true" className="mt-4 h-64 rounded-card bg-surface" />}>
+        <Plan />
+      </Suspense>
+
       <Suspense fallback={<div aria-hidden="true" className="mt-4 h-48 rounded-card bg-surface" />}>
         <Garmin />
       </Suspense>
@@ -49,10 +64,61 @@ export default function Settings() {
   );
 }
 
+/** Every zone the runtime knows, plus `current` in case it's one the list leaves out (like "UTC"). */
+function zones(current: string): string[] {
+  const all = Intl.supportedValuesOf("timeZone");
+  return all.includes(current) ? all : [current, ...all];
+}
+
+// Reads the session, so it renders per request instead of at build time.
+async function Account() {
+  await connection();
+  const user = await verifySession();
+  return (
+    <section className="mt-4 flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
+      <div>
+        <h2 className="font-semibold">Account</h2>
+        <p className="text-sm text-muted">
+          Signed in as {user.name} ({user.email}).
+        </p>
+      </div>
+      <form action={saveTimeZone} className="flex flex-col gap-1.5 text-sm">
+        <label htmlFor="timeZone">Time zone</label>
+        <div className="flex gap-2">
+          <select id="timeZone" name="timeZone" defaultValue={user.timeZone} className={`${INPUT} min-w-0 flex-1`}>
+            {zones(user.timeZone).map((zone) => (
+              <option key={zone}>{zone}</option>
+            ))}
+          </select>
+          <button type="submit" className={`${SECONDARY_BUTTON} px-4`}>
+            Save
+          </button>
+        </div>
+        <p className="text-muted">Decides which day is today, and when a run counts toward its day.</p>
+      </form>
+      <form action={signOut}>
+        <button type="submit" className={`${SECONDARY_BUTTON} w-full`}>
+          Sign out
+        </button>
+      </form>
+    </section>
+  );
+}
+
+// Reads the user's plan, so it renders per request instead of at build time.
+async function Plan() {
+  await connection();
+  const user = await verifySession();
+  const plan = getPlan(user.id);
+  const current = plan && { name: plan.name, weeks: plan.weeks.length, race: dayLabel(plan.race.date) };
+  return <PlanImport current={current} />;
+}
+
 // Reads the saved token, so it renders per request instead of at build time.
 async function Garmin() {
   await connection();
-  const account = garminAccount();
+  const user = await verifySession();
+  const account = garminAccount(user.id);
   // Keyed so connecting or disconnecting starts the form fresh.
   return <GarminConnect key={account ? "connected" : "disconnected"} account={account} />;
 }
@@ -60,9 +126,10 @@ async function Garmin() {
 // Reads the environment and saved tokens, so it renders per request instead of at build time.
 async function Claude() {
   await connection();
+  const user = await verifySession();
   let connected = false;
   try {
-    connected = claudeConnected();
+    connected = claudeConnected(user.id);
   } catch (error) {
     console.error("Couldn't read Claude's connection", error);
   }

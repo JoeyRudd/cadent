@@ -1,0 +1,53 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+// No session cookie: the way a signed-out caller, or one with a made-up cookie, arrives.
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`REDIRECT ${to}`);
+  },
+}));
+vi.mock("next/cache", () => ({ refresh: () => {} }));
+
+const { syncNow } = await import("./actions");
+const { allow, disconnectClaude } = await import("./connect/actions");
+const { moveRun, moveRunFor, saveCheckInFor } = await import("./run/[date]/actions");
+const { connect, disconnect, importPlanFrom, saveTimeZone } = await import("./settings/actions");
+
+const form = new FormData();
+
+/** Every server action that works on a user's data, called with no session. */
+const GUARDED: Record<string, () => Promise<unknown>> = {
+  syncNow: () => syncNow(),
+  allow: () => allow({}),
+  disconnectClaude: () => disconnectClaude(),
+  moveRun: () => moveRun("2026-11-03", "2026-11-04"),
+  moveRunFor: () => moveRunFor("2026-11-03", undefined, form),
+  saveCheckInFor: () => saveCheckInFor("2026-11-03", {}, form),
+  connect: () => connect({}, form),
+  disconnect: () => disconnect(),
+  importPlanFrom: () => importPlanFrom({}, form),
+  saveTimeZone: () => saveTimeZone(form),
+};
+
+describe("server actions", () => {
+  it("each refuses a caller who isn't signed in", async () => {
+    for (const [name, call] of Object.entries(GUARDED)) {
+      await expect(call(), name).rejects.toThrow("REDIRECT /login");
+    }
+  });
+
+  it("are all listed above, so a new one can't be added without this check", () => {
+    // login/actions.ts is the sign-in itself, open by design.
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() && e.name !== "login" ? files(path.join(dir, e.name)) : e.name === "actions.ts" ? [path.join(dir, e.name)] : [],
+      );
+    const found = files(__dirname).flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(/export async function (\w+)/g)].map((m) => m[1]),
+    );
+    expect(found.sort()).toEqual(Object.keys(GUARDED).sort());
+  });
+});

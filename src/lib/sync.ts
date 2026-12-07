@@ -13,27 +13,29 @@ export const TIMEOUT_MS = 120_000;
 export const SCRIPT = ["run", "--no-dev", "--project", "sync", "python", "sync/cadent_sync.py"];
 
 // Cron keeps the full history; a tap only needs yesterday and today (about 7 Garmin requests, not 25).
-const ARGS = [...SCRIPT, "--days", "1", "--wellness-days", "1"];
+const args = (userId: string) => [...SCRIPT, "--days", "1", "--wellness-days", "1", "--user", userId];
 
 /** The script's exit code when there's no usable Garmin token (NOT_CONNECTED in cadent_sync.py). */
 const NOT_CONNECTED = 3;
 
-let running: Promise<string | undefined> | undefined;
+const running = new Map<string, Promise<string | undefined>>();
 
 /**
- * Pulls the latest from Garmin; resolves to an error message, or undefined on success.
- * Joins a sync already running so taps never stack up Garmin requests.
+ * Pulls the user's latest from Garmin; resolves to an error message, or undefined on success.
+ * Joins that user's sync already running so taps never stack up Garmin requests.
  */
-export function syncGarmin(): Promise<string | undefined> {
-  running ??= runSync().finally(() => {
-    running = undefined;
-  });
-  return running;
+export function syncGarmin(userId: string): Promise<string | undefined> {
+  let sync = running.get(userId);
+  if (!sync) {
+    sync = runSync(userId).finally(() => running.delete(userId));
+    running.set(userId, sync);
+  }
+  return sync;
 }
 
-async function runSync(): Promise<string | undefined> {
+async function runSync(userId: string): Promise<string | undefined> {
   try {
-    const sync = run("uv", ARGS, { timeout: TIMEOUT_MS });
+    const sync = run("uv", args(userId), { timeout: TIMEOUT_MS });
     // No one can type an MFA code here: close stdin so a login prompt fails fast instead of waiting.
     sync.child.stdin?.end();
     await sync;

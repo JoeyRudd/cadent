@@ -3,18 +3,13 @@
 
 import { dbPath, readTable, writeTable } from "./activities";
 import { savedChanges, withChanges } from "./changes";
-import { isDay, plan, runOn, sessionsOn, type Plan, type Run } from "./plan";
+import { isDay, runOn, sessionsOn, type Plan, type Run } from "./plan";
+import { getPlan, NO_PLAN } from "./plans";
+import { TABLES } from "./scope";
 import { addDays, weekBounds } from "./week";
 
 /** Planned date → the day the run now happens on. Keyed by the plan's date, so moving twice replaces the move. */
 export type Moves = Record<string, string>;
-
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS moves (
-  from_date TEXT PRIMARY KEY,
-  to_date TEXT NOT NULL,
-  saved_at TEXT NOT NULL
-)`;
 
 /**
  * The plan with each moved run on its new day, carrying its `planned_date`. Lifts stay where the plan
@@ -85,13 +80,15 @@ export function moveWarnings(moved: Plan, day: string): string[] {
   return warnings;
 }
 
-/** plan.json with the saved changes and moves applied: what the pages show. A database error shows the plan as written. */
-export function currentPlan(file = dbPath()): Plan {
+/** The user's plan with their saved changes and moves applied: what the pages show. Undefined before they've imported a plan; a database error reading moves shows the plan as written. */
+export function currentPlan(userId: string, file = dbPath()): Plan | undefined {
+  const written = getPlan(userId, file);
+  if (!written) return undefined;
   try {
-    return withMoves(withChanges(plan, savedChanges(file)), savedMoves(file));
+    return withMoves(withChanges(written, savedChanges(userId, file)), savedMoves(userId, file));
   } catch (error) {
     console.error("Couldn't read moved runs", error);
-    return plan;
+    return written;
   }
 }
 
@@ -99,27 +96,32 @@ export function currentPlan(file = dbPath()): Plan {
 export type MoveResult = { error: string } | { warnings: string[] };
 
 /** Moves the run now on `from` to `to` if moveError allows it. The days come from the client, so they're checked here. */
-export function tryMove(from: string, to: string, file = dbPath()): MoveResult {
+export function tryMove(userId: string, from: string, to: string, file = dbPath()): MoveResult {
+  const written = getPlan(userId, file);
+  if (!written) return { error: NO_PLAN };
   // savedMoves, not currentPlan: a read error should fail the move, not check it against the plan as written.
-  const moves = savedMoves(file);
-  const moved = withMoves(plan, moves);
+  const moves = savedMoves(userId, file);
+  const moved = withMoves(written, moves);
   const error = moveError(moved, from, to);
   if (error) return { error };
   const run = runOn(moved, from);
   // Keyed by the plan's date, so a second move replaces the first and moving back deletes it.
   const planned = run?.planned_date ?? from;
-  saveMove(planned, to, file);
+  saveMove(userId, planned, to, file);
   // A move back onto the planned day is ignored by withMoves, the same as the deleted row.
-  return { warnings: moveWarnings(withMoves(plan, { ...moves, [planned]: to }), to) };
+  return { warnings: moveWarnings(withMoves(written, { ...moves, [planned]: to }), to) };
 }
 
-/** Every saved move. A missing file or table means nothing has moved. */
-export function savedMoves(file = dbPath()): Moves {
+/** Every move the user saved. A missing file or table means nothing has moved. */
+export function savedMoves(userId: string, file = dbPath()): Moves {
   return readTable(
     "moves",
     {},
     (db) => {
-      const rows = db.prepare("SELECT from_date, to_date FROM moves").all() as { from_date: string; to_date: string }[];
+      const rows = db.prepare("SELECT from_date, to_date FROM moves WHERE user_id = ?").all(userId) as {
+        from_date: string;
+        to_date: string;
+      }[];
       return Object.fromEntries(rows.map((r) => [r.from_date, r.to_date]));
     },
     file,
@@ -127,17 +129,17 @@ export function savedMoves(file = dbPath()): Moves {
 }
 
 /** Saves a move, or with `to` equal to `from` puts the run back on its planned day. Creates the file and table on first use. */
-export function saveMove(from: string, to: string, file = dbPath()): void {
+export function saveMove(userId: string, from: string, to: string, file = dbPath()): void {
   writeTable(
-    SCHEMA,
+    TABLES.moves,
     (db) => {
       if (to === from) {
-        db.prepare("DELETE FROM moves WHERE from_date = ?").run(from);
+        db.prepare("DELETE FROM moves WHERE user_id = ? AND from_date = ?").run(userId, from);
       } else {
         db.prepare(
-          `INSERT INTO moves (from_date, to_date, saved_at) VALUES (?, ?, ?)
-           ON CONFLICT(from_date) DO UPDATE SET to_date = excluded.to_date, saved_at = excluded.saved_at`,
-        ).run(from, to, new Date().toISOString());
+          `INSERT INTO moves (user_id, from_date, to_date, saved_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id, from_date) DO UPDATE SET to_date = excluded.to_date, saved_at = excluded.saved_at`,
+        ).run(userId, from, to, new Date().toISOString());
       }
     },
     file,

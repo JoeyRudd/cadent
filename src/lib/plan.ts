@@ -1,9 +1,11 @@
-// The training plan (data/plan.json, schema cadent.plan/v1) and lookups by local date.
+// The training plan (schema cadent.plan/v1) and lookups by local date. Each user's plan is in the database
+// (plans.ts); data/plan.json is the one the app shipped with, kept for the first account (scope.ts).
 // Dates are "YYYY-MM-DD" strings, so they compare correctly as plain strings.
 
 import planJson from "../../data/plan.json";
 
-const TIME_ZONE = "America/Toronto";
+/** Where a user's days are counted until they say otherwise: the zone the app was first used in. */
+export const DEFAULT_TIME_ZONE = "America/Toronto";
 
 export type RunType = "easy" | "long" | "tempo" | "intervals" | "recovery" | "shakeout" | "race";
 
@@ -52,11 +54,22 @@ export type Plan = {
   weeks: { index: number; start: string; cutback: boolean; sessions: Session[] }[];
 };
 
-export const plan = planJson as unknown as Plan;
+/** The plan the app shipped with, which the first account adopts. Not what pages read: see plans.ts. */
+export const shippedPlan = planJson as unknown as Plan;
 
-/** The calendar date at `now` in Toronto, as "YYYY-MM-DD". */
-export function localDate(now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(now);
+/** Whether `value` is a time zone name the runtime knows, like "America/Toronto". */
+export function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The calendar date at `now` in `timeZone`, as "YYYY-MM-DD". */
+export function localDate(now: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
 }
 
 /** A real calendar day as "YYYY-MM-DD": not "2026-13-45", and not "2026-02-30", which Date rolls over to March 2. */
@@ -65,9 +78,9 @@ export function isDay(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-/** The hour (0 to 23) at `now` in Toronto. */
-export function localHour(now: Date): number {
-  return Number(new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, hour: "numeric", hourCycle: "h23" }).format(now));
+/** The hour (0 to 23) at `now` in `timeZone`. */
+export function localHour(now: Date, timeZone: string): number {
+  return Number(new Intl.DateTimeFormat("en-CA", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now));
 }
 
 function allSessions(plan: Plan): Session[] {

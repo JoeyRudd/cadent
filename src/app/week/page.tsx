@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { moveRun } from "@/app/run/[date]/actions";
 import { AskClaude } from "@/components/AskClaude";
 import { ICON_BUTTON } from "@/components/iconButton";
+import { NoPlan } from "@/components/NoPlan";
 import { Stat } from "@/components/Stat";
 import { WeekBoard } from "@/components/WeekBoard";
 import { WeekPicker } from "@/components/WeekPicker";
@@ -13,6 +14,7 @@ import { hoursMinutes, km, pace, shortDate, weekProgress, weeksAway } from "@/li
 import { currentPlan, moveTargets } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
 import { localDate, type Plan } from "@/lib/plan";
+import { verifySession } from "@/lib/session";
 import { addDays, dayParam, mondayOf, neighbourWeeks, planTotals, weekBounds, weekOf, type Week } from "@/lib/week";
 
 export default function WeekPage({ searchParams }: PageProps<"/week">) {
@@ -45,12 +47,14 @@ const weekHref = (start: string) => `/week?start=${start}`;
 async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { start: param } = await searchParams;
   await connection();
-  const today = localDate(new Date());
-  const plan = currentPlan();
+  const user = await verifySession();
+  const today = localDate(new Date(), user.timeZone);
+  const plan = currentPlan(user.id);
+  if (!plan) return <NoPlan />;
   const day = dayParam(param) ?? today;
   const bounds = weekBounds(plan, day);
   // The whole plan's runs at once: the strip of weeks shows each week's total.
-  const activities = activitiesBetween(plan.weeks[0].start, addDays(plan.weeks[plan.weeks.length - 1].start, 6));
+  const activities = activitiesBetween(user.id, plan.weeks[0].start, addDays(plan.weeks[plan.weeks.length - 1].start, 6));
   const week = bounds && weekOf(plan, activities, today, day);
   const start = bounds?.start ?? mondayOf(day);
   const thisWeek = weekBounds(plan, today)?.start ?? mondayOf(today);

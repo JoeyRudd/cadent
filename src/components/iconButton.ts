@@ -7,6 +7,11 @@ export const ROW_LINK = `hover:bg-bg active:bg-bg ${FOCUS_RING}`;
 export const ICON_BUTTON =
   "flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink active:bg-bg";
 
+// A text field on a card (the base of INPUT and of a textarea).
+export const FIELD = "rounded-button border border-line bg-bg px-3.5 text-base text-ink";
+// A one-line text field.
+export const INPUT = `h-12 ${FIELD}`;
+
 // The full-width accent button that finishes a card's form or leads to its next step.
 export const PRIMARY_BUTTON =
   "h-12 rounded-button bg-accent text-base font-semibold text-on-accent active:opacity-80 disabled:opacity-50";

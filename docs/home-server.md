@@ -12,8 +12,12 @@ only its own paths.
 
    ```bash
    git clone https://github.com/JoeyRudd/cadent.git && cd cadent
-   cp .env.example .env   # set CADENT_OWNER to your Tailscale login
+   cp .env.example .env   # set BETTER_AUTH_SECRET (openssl rand -base64 32) and BETTER_AUTH_URL
    ```
+
+   `BETTER_AUTH_URL` is the address you open Cadent at (step 4's `https://<machine-name>.<tailnet>.ts.net`).
+   Set `CADENT_SIGNUP=open` only if others should be able to create accounts; by default the first
+   account is open and then sign-ups close.
 
    Leave `CADENT_DB` and `GARMINTOKENS` empty: they default to `/app/data/cadent.db` and
    `/app/data/garmin-tokens` on the `cadent-data` volume, so they survive rebuilds.
@@ -26,6 +30,9 @@ only its own paths.
 
    The app is now on `http://localhost:3000` (this machine only) and restarts with the machine.
 
+   **Upgrading from before accounts?** Back up first (step 7). The first start rebuilds the tables per
+   user, and the first account you create adopts your existing runs, check-ins and Garmin connection.
+
 4. **HTTPS on the tailnet:**
 
    ```bash
@@ -34,7 +41,10 @@ only its own paths.
 
    Open `https://<machine-name>.<tailnet>.ts.net` on the phone (`tailscale serve status` prints it).
 
-5. **Connect Garmin** on the phone: Settings › Garmin, sign in, and enter Garmin's code if it asks.
+5. **Create your account** at the address from step 4, then **connect Garmin** on the phone:
+   Settings › Garmin, sign in, and enter Garmin's code if it asks. A first account made on an install
+   that already had runs keeps the plan that came with the app; anyone else imports theirs in
+   Settings › Training plan (a `cadent.plan/v1` JSON file: `data/plan.json` is an example).
    Only Garmin's token is saved, on the volume; the password isn't kept anywhere. Then tap Sync
    on Today for the first pull.
 
@@ -45,7 +55,7 @@ only its own paths.
    0 6-12 * * * cd /home/joey/cadent && docker compose exec -T cadent uv run --no-dev --project sync python sync/cadent_sync.py >> sync.log 2>&1
    ```
 
-   Cron uses the host's clock, so the host must be on Toronto time. On Windows, use Task Scheduler
+   With no `--user` the script syncs everyone who has connected Garmin. Cron fires by the host's clock, so set the 6am-to-noon window for the zone you want it in; each person's "today" comes from their own time zone in Settings. On Windows, use Task Scheduler
    with the same `docker compose exec -T ...` command: start at 6am, repeat hourly for 7 hours.
 
 7. **Back up** the database (not between 6am and noon, while a sync may be running):
@@ -84,6 +94,6 @@ only its own paths.
    ```
 
    In Claude (claude.ai › Settings › Connectors › Add custom connector), add
-   `https://<machine-name>.<tailnet>.ts.net:8443/mcp`. Claude opens Cadent's Connect page: allow it
-   from a device on the tailnet. Settings › Claude in Cadent shows the connection and disconnects it.
+   `https://<machine-name>.<tailnet>.ts.net:8443/mcp`. Claude opens Cadent's Connect page: sign in and allow it
+   from a device on the tailnet. Claude then reads and edits only your data. Settings › Claude in Cadent shows the connection and disconnects it.
    To close the paths again: `sudo tailscale funnel --https=8443 off`.

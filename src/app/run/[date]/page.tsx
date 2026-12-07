@@ -7,6 +7,7 @@ import { BackLink } from "@/components/BackLink";
 import { CheckIn } from "@/components/CheckIn";
 import { MoveRun } from "@/components/MoveRun";
 import { ICON_BUTTON } from "@/components/iconButton";
+import { NoPlan } from "@/components/NoPlan";
 import { Laps, Splits } from "@/components/Splits";
 import { LineChart } from "@/components/charts/LineChart";
 import { ZoneTime } from "@/components/charts/ZoneTime";
@@ -27,6 +28,7 @@ import {
   type Recorded,
   type RunDetail,
 } from "@/lib/run";
+import { verifySession } from "@/lib/session";
 import { mondayOf, weekBounds, weekOf } from "@/lib/week";
 
 import { moveRunFor, saveCheckInFor } from "./actions";
@@ -80,9 +82,11 @@ async function Detail({
   const { from } = await searchParams;
   if (!isDay(date)) notFound();
   await connection();
-  const today = localDate(new Date());
-  const moved = currentPlan();
-  const activities = dayActivities(date);
+  const user = await verifySession();
+  const today = localDate(new Date(), user.timeZone);
+  const moved = currentPlan(user.id);
+  if (!moved) return <NoPlan />;
+  const activities = dayActivities(user.id, date);
   const detail = runDetail(moved, activities, date, today);
   const { run, planned_m, recorded, status, zone, hr } = detail;
   // From the distances as shown, so "5.2 km" against "5.0" always reads "+0.2".
@@ -157,7 +161,7 @@ async function Detail({
           </div>
         )}
 
-        {recorded && <RunData details={detailsOn(activities)} plan={moved} run={run} recorded={recorded} />}
+        {recorded && <RunData details={detailsOn(user.id, activities)} plan={moved} run={run} recorded={recorded} />}
 
         {connectorUrls() && (run || recorded) && (
           <AskClaude
@@ -179,16 +183,16 @@ async function Detail({
             warnings={moveWarnings(moved, date)}
           />
         )}
-        {recorded && <CheckIn key={date} action={saveCheckInFor.bind(null, date)} saved={savedCheckIn(date)} />}
+        {recorded && <CheckIn key={date} action={saveCheckInFor.bind(null, date)} saved={savedCheckIn(user.id, date)} />}
       </div>
     </>
   );
 }
 
 /** That day's runs. A database error shows the plan alone rather than failing the page. */
-function dayActivities(date: string) {
+function dayActivities(userId: string, date: string) {
   try {
-    return activitiesBetween(date, date);
+    return activitiesBetween(userId, date, date);
   } catch (error) {
     console.error("Couldn't read activities", error);
     return [];
@@ -196,9 +200,9 @@ function dayActivities(date: string) {
 }
 
 /** The day's runs' laps and samples as one run. A database error shows the run without them. */
-function detailsOn(activities: Activity[]): Details | undefined {
+function detailsOn(userId: string, activities: Activity[]): Details | undefined {
   try {
-    return dayDetails(activities);
+    return dayDetails(userId, activities);
   } catch (error) {
     console.error("Couldn't read run details", error);
     return undefined;
@@ -349,9 +353,9 @@ function weekDays(moved: Plan, date: string) {
 }
 
 /** The check-in already saved for the day. A database error shows an empty form rather than failing the page. */
-function savedCheckIn(date: string) {
+function savedCheckIn(userId: string, date: string) {
   try {
-    return checkInOn(date);
+    return checkInOn(userId, date);
   } catch (error) {
     console.error("Couldn't read check-in", error);
     return undefined;

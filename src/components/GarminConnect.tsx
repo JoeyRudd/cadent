@@ -3,9 +3,7 @@
 import { useActionState } from "react";
 
 import { connect, disconnect } from "@/app/settings/actions";
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/iconButton";
-
-const FIELD = "h-12 rounded-button border border-line bg-bg px-3.5 text-base text-ink";
+import { INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/iconButton";
 
 // Settings › Garmin: who's connected, or a one-time login (then Garmin's code, if it asks).
 // `account` is undefined until Garmin is connected here.
@@ -48,18 +46,18 @@ export function GarminConnect({ account }: { account?: { name?: string } }) {
                 autoComplete="one-time-code"
                 pattern="\d{6}"
                 maxLength={6}
-                className={FIELD}
+                className={INPUT}
               />
             </label>
           ) : (
             <>
               <label className="flex flex-col gap-1.5 text-sm">
                 Email
-                <input name="email" type="email" required autoComplete="username" className={FIELD} />
+                <input name="email" type="email" required autoComplete="username" className={INPUT} />
               </label>
               <label className="flex flex-col gap-1.5 text-sm">
                 Password
-                <input name="password" type="password" required autoComplete="current-password" className={FIELD} />
+                <input name="password" type="password" required autoComplete="current-password" className={INPUT} />
               </label>
             </>
           )}

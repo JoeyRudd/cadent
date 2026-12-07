@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import { dbPath, readTable, writeTable } from "./activities";
+import { TABLES } from "./scope";
 
 /** Claude's OAuth callbacks: claude.ai today, claude.com later (Anthropic's custom connector docs). */
 const CLAUDE_CALLBACKS = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"];
@@ -50,19 +51,8 @@ CREATE TABLE IF NOT EXISTS oauth_clients (
   redirect_uris TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS oauth_codes (
-  code_hash TEXT PRIMARY KEY,
-  client_id TEXT NOT NULL,
-  redirect_uri TEXT NOT NULL,
-  challenge TEXT NOT NULL,
-  expires_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS oauth_tokens (
-  token_hash TEXT PRIMARY KEY,
-  kind TEXT NOT NULL CHECK (kind IN ('access', 'refresh')),
-  client_id TEXT NOT NULL,
-  expires_at INTEGER NOT NULL
-)`;
+${TABLES.oauth_codes};
+${TABLES.oauth_tokens}`;
 
 /** An OAuth error response body (RFC 6749 §5.2). */
 type OAuthError = { error: string; error_description: string };
@@ -153,26 +143,28 @@ export function checkAuthorize(req: AuthorizeRequest, urls: Urls, file = dbPath(
   return { client };
 }
 
-/** A one-time code for an approved request. Call only after checkAuthorize passed and the owner approved. */
-export function issueCode(req: AuthorizeRequest, file = dbPath()): string {
+/** A one-time code for a request `userId` approved: the tokens it buys open that user's data. Call only after checkAuthorize passed. */
+export function issueCode(userId: string, req: AuthorizeRequest, file = dbPath()): string {
   const code = secret();
   write(file, (db) =>
     db
-      .prepare("INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, challenge, expires_at) VALUES (?, ?, ?, ?, ?)")
-      .run(hash(code), req.client_id!, req.redirect_uri!, req.code_challenge!, Date.now() + CODE_MS),
+      .prepare(
+        "INSERT INTO oauth_codes (code_hash, user_id, client_id, redirect_uri, challenge, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(hash(code), userId, req.client_id!, req.redirect_uri!, req.code_challenge!, Date.now() + CODE_MS),
   );
   return code;
 }
 
 export type Tokens = { access_token: string; token_type: "Bearer"; expires_in: number; refresh_token: string };
 
-function issueTokens(db: DatabaseSync, client_id: string): Tokens {
+function issueTokens(db: DatabaseSync, client_id: string, user_id: string): Tokens {
   prune(db);
   const access = secret();
   const refresh = secret();
-  const insert = db.prepare("INSERT INTO oauth_tokens (token_hash, kind, client_id, expires_at) VALUES (?, ?, ?, ?)");
-  insert.run(hash(access), "access", client_id, Date.now() + ACCESS_MS);
-  insert.run(hash(refresh), "refresh", client_id, Date.now() + REFRESH_MS);
+  const insert = db.prepare("INSERT INTO oauth_tokens (token_hash, user_id, kind, client_id, expires_at) VALUES (?, ?, ?, ?, ?)");
+  insert.run(hash(access), user_id, "access", client_id, Date.now() + ACCESS_MS);
+  insert.run(hash(refresh), user_id, "refresh", client_id, Date.now() + REFRESH_MS);
   return { access_token: access, token_type: "Bearer", expires_in: ACCESS_MS / 1000, refresh_token: refresh };
 }
 
@@ -188,8 +180,8 @@ export function exchange(form: URLSearchParams, urls: Urls, file = dbPath()): To
     const verifier = form.get("code_verifier") ?? "";
     return write(file, (db) => {
       const row = db
-        .prepare("SELECT client_id, redirect_uri, challenge FROM oauth_codes WHERE code_hash = ? AND expires_at >= ?")
-        .get(hash(code), Date.now()) as { client_id: string; redirect_uri: string; challenge: string } | undefined;
+        .prepare("SELECT user_id, client_id, redirect_uri, challenge FROM oauth_codes WHERE code_hash = ? AND expires_at >= ?")
+        .get(hash(code), Date.now()) as { user_id: string; client_id: string; redirect_uri: string; challenge: string } | undefined;
       // Spent whether or not the rest checks out, so a stolen code can't be tried twice.
       db.prepare("DELETE FROM oauth_codes WHERE code_hash = ?").run(hash(code));
       if (!row || row.client_id !== client_id || row.redirect_uri !== form.get("redirect_uri")) {
@@ -198,7 +190,7 @@ export function exchange(form: URLSearchParams, urls: Urls, file = dbPath()): To
       if (createHash("sha256").update(verifier).digest("base64url") !== row.challenge) {
         return fail("invalid_grant", "The PKCE verifier doesn't match.");
       }
-      return issueTokens(db, client_id);
+      return issueTokens(db, client_id, row.user_id);
     });
   }
 
@@ -206,44 +198,56 @@ export function exchange(form: URLSearchParams, urls: Urls, file = dbPath()): To
     const token = form.get("refresh_token") ?? "";
     return write(file, (db) => {
       const row = db
-        .prepare("SELECT client_id FROM oauth_tokens WHERE token_hash = ? AND kind = 'refresh' AND expires_at >= ?")
-        .get(hash(token), Date.now()) as { client_id: string } | undefined;
+        .prepare("SELECT user_id, client_id FROM oauth_tokens WHERE token_hash = ? AND kind = 'refresh' AND expires_at >= ?")
+        .get(hash(token), Date.now()) as { user_id: string; client_id: string } | undefined;
       if (!row || row.client_id !== client_id) return fail("invalid_grant", "That refresh token is wrong, used or expired.");
       // Rotated: Claude is a public client, so each refresh token is good for one use (OAuth 2.1 §4.3.1).
       db.prepare("DELETE FROM oauth_tokens WHERE token_hash = ?").run(hash(token));
-      return issueTokens(db, client_id);
+      return issueTokens(db, client_id, row.user_id);
     });
   }
 
   return fail("unsupported_grant_type", "Use authorization_code or refresh_token.");
 }
 
-/** Whether `authorization` (the request's header) carries a live access token. */
-export function validToken(authorization: string | null, file = dbPath()): boolean {
+/** The user whose live access token `authorization` (the request's header) carries, or undefined. */
+export function validToken(authorization: string | null, file = dbPath()): string | undefined {
   const token = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  if (!token) return false;
+  if (!token) return undefined;
   return readTable(
     "oauth_tokens",
-    false,
+    undefined,
     (db) =>
-      db
-        .prepare("SELECT 1 FROM oauth_tokens WHERE token_hash = ? AND kind = 'access' AND expires_at >= ?")
-        .get(hash(token), Date.now()) !== undefined,
+      (
+        db
+          .prepare("SELECT user_id FROM oauth_tokens WHERE token_hash = ? AND kind = 'access' AND expires_at >= ?")
+          .get(hash(token), Date.now()) as { user_id: string } | undefined
+      )?.user_id,
     file,
   );
 }
 
-/** Signs Claude out: every token is deleted, so the connector has to be approved again. */
-export function revokeAll(file = dbPath()): void {
-  write(file, (db) => db.exec("DELETE FROM oauth_tokens; DELETE FROM oauth_codes; DELETE FROM oauth_clients"));
+/** Signs Claude out of the user's data: their tokens are deleted, so the connector has to be approved again. Other users' stay. */
+export function revokeAll(userId: string, file = dbPath()): void {
+  write(file, (db) => {
+    const clients = db.prepare("SELECT DISTINCT client_id FROM oauth_tokens WHERE user_id = ?").all(userId) as { client_id: string }[];
+    db.prepare("DELETE FROM oauth_tokens WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM oauth_codes WHERE user_id = ?").run(userId);
+    // Only the clients this user held tokens for, and only if no one else does: a client someone else
+    // has registered and is still approving is theirs to finish with.
+    const drop = db.prepare("DELETE FROM oauth_clients WHERE client_id = ? AND client_id NOT IN (SELECT client_id FROM oauth_tokens)");
+    for (const { client_id } of clients) drop.run(client_id);
+  });
 }
 
-/** Whether Claude holds a live refresh token, so the connector still works without approving it again. */
-export function claudeConnected(file = dbPath()): boolean {
+/** Whether Claude holds a live refresh token for the user, so the connector still works without approving it again. */
+export function claudeConnected(userId: string, file = dbPath()): boolean {
   return readTable(
     "oauth_tokens",
     false,
-    (db) => db.prepare("SELECT 1 FROM oauth_tokens WHERE kind = 'refresh' AND expires_at >= ?").get(Date.now()) !== undefined,
+    (db) =>
+      db.prepare("SELECT 1 FROM oauth_tokens WHERE user_id = ? AND kind = 'refresh' AND expires_at >= ?").get(userId, Date.now()) !==
+      undefined,
     file,
   );
 }

@@ -5,7 +5,9 @@
 import { activitiesBetween, dbPath, readTable, writeTable, type Activity } from "./activities";
 import { checkPlan, historyRange } from "./check";
 import { km } from "./format";
-import { plan as written, runOn, type Plan } from "./plan";
+import { runOn, type Plan } from "./plan";
+import { getPlan, NO_PLAN } from "./plans";
+import { TABLES } from "./scope";
 
 /** Planned date → the run's new distance in metres. Keyed by the plan's date, like Moves. */
 export type Changes = Record<string, number>;
@@ -13,13 +15,6 @@ export type Changes = Record<string, number>;
 /** Shorter than a shakeout or longer than an ultra is a typo, not a plan. */
 export const MIN_M = 1000;
 export const MAX_M = 50_000;
-
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS changes (
-  planned_date TEXT PRIMARY KEY,
-  distance_m INTEGER NOT NULL,
-  saved_at TEXT NOT NULL
-)`;
 
 /** The plan with each changed run at its new distance. Apply before withMoves: changes are keyed by the plan's date. */
 export function withChanges(plan: Plan, changes: Changes): Plan {
@@ -70,17 +65,21 @@ export function checkChange(
 }
 
 /**
- * plan.json with the saved changes but not the moves, and the Garmin runs before it: what the safety
+ * The user's plan with the saved changes but not the moves, and the Garmin runs before it: what the safety
  * rules check, since they look at the plan's own days (the Plan check page, Claude's check_plan).
+ * Undefined before they've imported a plan.
  */
-export function changedPlan(file = dbPath()): { plan: Plan; history: Activity[] } {
-  const changed = withChanges(written, savedChanges(file));
+export function changedPlan(userId: string, file = dbPath()): { plan: Plan; history: Activity[] } | undefined {
+  const written = getPlan(userId, file);
+  if (!written) return undefined;
+  const changed = withChanges(written, savedChanges(userId, file));
   const { from, to } = historyRange(changed);
-  return { plan: changed, history: activitiesBetween(from, to, file) };
+  return { plan: changed, history: activitiesBetween(userId, from, to, file) };
 }
 
 /** Sets the run planned on `planned` (now on `day`) to `distance_m` if checkChange allows it, or with no distance puts it back to the plan's. */
 export function tryChange(
+  userId: string,
   planned: string,
   distance_m: number | undefined,
   today: string,
@@ -88,22 +87,26 @@ export function tryChange(
   file = dbPath(),
 ): ChangeResult {
   if (distance_m === undefined) {
-    saveChange(planned, undefined, file);
+    saveChange(userId, planned, undefined, file);
     return { warnings: [] };
   }
-  const { plan, history } = changedPlan(file);
-  const result = checkChange(plan, history, planned, distance_m, today, day);
-  if (!("error" in result)) saveChange(planned, distance_m, file);
+  const current = changedPlan(userId, file);
+  if (!current) return { error: NO_PLAN };
+  const result = checkChange(current.plan, current.history, planned, distance_m, today, day);
+  if (!("error" in result)) saveChange(userId, planned, distance_m, file);
   return result;
 }
 
-/** Every saved change. A missing file or table means nothing has changed. */
-export function savedChanges(file = dbPath()): Changes {
+/** Every change the user saved. A missing file or table means nothing has changed. */
+export function savedChanges(userId: string, file = dbPath()): Changes {
   return readTable(
     "changes",
     {},
     (db) => {
-      const rows = db.prepare("SELECT planned_date, distance_m FROM changes").all() as { planned_date: string; distance_m: number }[];
+      const rows = db.prepare("SELECT planned_date, distance_m FROM changes WHERE user_id = ?").all(userId) as {
+        planned_date: string;
+        distance_m: number;
+      }[];
       return Object.fromEntries(rows.map((r) => [r.planned_date, r.distance_m]));
     },
     file,
@@ -111,17 +114,17 @@ export function savedChanges(file = dbPath()): Changes {
 }
 
 /** Saves a change, or with no distance puts the run back to the plan's. Creates the file and table on first use. */
-export function saveChange(planned: string, distance_m: number | undefined, file = dbPath()): void {
+export function saveChange(userId: string, planned: string, distance_m: number | undefined, file = dbPath()): void {
   writeTable(
-    SCHEMA,
+    TABLES.changes,
     (db) => {
       if (distance_m === undefined) {
-        db.prepare("DELETE FROM changes WHERE planned_date = ?").run(planned);
+        db.prepare("DELETE FROM changes WHERE user_id = ? AND planned_date = ?").run(userId, planned);
       } else {
         db.prepare(
-          `INSERT INTO changes (planned_date, distance_m, saved_at) VALUES (?, ?, ?)
-           ON CONFLICT(planned_date) DO UPDATE SET distance_m = excluded.distance_m, saved_at = excluded.saved_at`,
-        ).run(planned, distance_m, new Date().toISOString());
+          `INSERT INTO changes (user_id, planned_date, distance_m, saved_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(user_id, planned_date) DO UPDATE SET distance_m = excluded.distance_m, saved_at = excluded.saved_at`,
+        ).run(userId, planned, distance_m, new Date().toISOString());
       }
     },
     file,

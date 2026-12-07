@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { AskClaude } from "@/components/AskClaude";
 import { Chevron } from "@/components/Chevron";
+import { NoPlan } from "@/components/NoPlan";
 import { Readiness } from "@/components/Readiness";
 import { RunCard } from "@/components/RunCard";
 import { RunRow } from "@/components/RunRow";
@@ -17,6 +18,7 @@ import { connectorUrls } from "@/lib/oauth";
 import { localDate, localHour, nextRun, sessionsOn, type Lift, type Plan, type Run } from "@/lib/plan";
 import { recentRuns } from "@/lib/run";
 import { addDays, weekOf, type WeekDay } from "@/lib/week";
+import { verifySession } from "@/lib/session";
 import { readinessOn, wellnessBetween } from "@/lib/wellness";
 
 export default function Home() {
@@ -49,31 +51,33 @@ function TodayPlaceholder() {
 }
 
 /** "Good morning" until noon, "Good afternoon" until 6 pm, then "Good evening". */
-function greeting(now: Date): string {
-  const hour = localHour(now);
+function greeting(now: Date, timeZone: string): string {
+  const hour = localHour(now, timeZone);
   return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 }
 
 // Reads the clock and the database, so it renders per request instead of at build time.
 async function Today() {
   await connection();
+  const user = await verifySession();
   const now = new Date();
-  const day = localDate(now);
-  const plan = currentPlan();
+  const day = localDate(now, user.timeZone);
+  const plan = currentPlan(user.id);
+  if (!plan) return <NoPlan />;
   const sessions = sessionsOn(plan, day);
   const lift = sessions.find((s): s is Lift => s.kind === "lift");
-  const activities = recentActivities(day);
+  const activities = recentActivities(user.id, day);
   const week = activities && weekOf(plan, activities, day);
   const lastWeek = week && activities && weekOf(plan, activities, day, addDays(week.start, -7));
   const today = week?.days.find((d) => d.date === day);
-  const readiness = lastNight(day);
+  const readiness = lastNight(user.id, day);
 
   return (
     <>
       <header className="flex items-center justify-between">
         <div>
           <p className="text-sm text-muted">{shortDayLabel(day)}</p>
-          <h1 className="mt-0.5 text-xl font-bold">{greeting(now)}, Joey</h1>
+          <h1 className="mt-0.5 text-xl font-bold">{greeting(now, user.timeZone)}, {user.name.split(" ")[0]}</h1>
         </div>
         <div className="flex gap-2">
           <SyncButton />
@@ -122,9 +126,9 @@ async function Today() {
 }
 
 /** The last four weeks of runs, enough for this week, last week and the recent list. A database error hides those cards rather than today's run. */
-function recentActivities(day: string): Activity[] | undefined {
+function recentActivities(userId: string, day: string): Activity[] | undefined {
   try {
-    return activitiesBetween(addDays(day, -27), day);
+    return activitiesBetween(userId, addDays(day, -27), day);
   } catch (error) {
     console.error("Couldn't read activities", error);
     return undefined;
@@ -132,9 +136,9 @@ function recentActivities(day: string): Activity[] | undefined {
 }
 
 /** Last night's wellness against the week before. A database error hides the card. */
-function lastNight(day: string) {
+function lastNight(userId: string, day: string) {
   try {
-    return readinessOn(wellnessBetween(addDays(day, -7), day), day);
+    return readinessOn(wellnessBetween(userId, addDays(day, -7), day), day);
   } catch (error) {
     console.error("Couldn't read wellness", error);
     return undefined;

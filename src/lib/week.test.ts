@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { activitiesBetween, type Activity } from "./activities";
+import { TABLES } from "./scope";
 import type { Plan } from "./plan";
 import { dayParam, dayStatus, mondayOf, neighbourWeeks, planTotals, weekBounds, weekOf } from "./week";
 
@@ -194,29 +195,27 @@ describe("activitiesBetween", () => {
   afterAll(() => rmSync(dir, { recursive: true }));
 
   it("is empty when the database doesn't exist", () => {
-    expect(activitiesBetween("2026-10-26", "2026-11-01", path.join(dir, "missing.db"))).toEqual([]);
+    expect(activitiesBetween("user-a", "2026-10-26", "2026-11-01", path.join(dir, "missing.db"))).toEqual([]);
   });
 
   it("is empty when the table doesn't exist", () => {
     const file = path.join(dir, "empty.db");
     new DatabaseSync(file).close();
-    expect(activitiesBetween("2026-10-26", "2026-11-01", file)).toEqual([]);
+    expect(activitiesBetween("user-a", "2026-10-26", "2026-11-01", file)).toEqual([]);
   });
 
   it("reads activities in the date range", () => {
     const file = path.join(dir, "cadent.db");
     const db = new DatabaseSync(file);
-    db.exec(`CREATE TABLE activities (
-      id TEXT PRIMARY KEY, date TEXT NOT NULL, type TEXT NOT NULL,
-      distance_m INTEGER NOT NULL, duration_s INTEGER NOT NULL, avg_hr INTEGER
-    )`);
-    const insert = db.prepare("INSERT INTO activities VALUES (?, ?, ?, ?, ?, ?)");
-    insert.run("a", "2026-10-25", "running", 9000, 3000, 150);
-    insert.run("b", "2026-10-27", "running", 5000, 1800, 148);
-    insert.run("c", "2026-11-01", "trail_running", 14000, 5400, null);
+    db.exec(TABLES.activities);
+    const insert = db.prepare("INSERT INTO activities VALUES (?, ?, ?, ?, ?, ?, ?)");
+    insert.run("user-a", "a", "2026-10-25", "running", 9000, 3000, 150);
+    insert.run("user-a", "b", "2026-10-27", "running", 5000, 1800, 148);
+    insert.run("user-a", "c", "2026-11-01", "trail_running", 14000, 5400, null);
+    insert.run("user-b", "d", "2026-10-28", "running", 8000, 2800, 150);
     db.close();
 
-    expect(activitiesBetween("2026-10-26", "2026-11-01", file).map((a) => ({ ...a }))).toEqual([
+    expect(activitiesBetween("user-a", "2026-10-26", "2026-11-01", file).map((a) => ({ ...a }))).toEqual([
       { id: "b", date: "2026-10-27", type: "running", distance_m: 5000, duration_s: 1800, avg_hr: 148 },
       { id: "c", date: "2026-11-01", type: "trail_running", distance_m: 14000, duration_s: 5400, avg_hr: null },
     ]);

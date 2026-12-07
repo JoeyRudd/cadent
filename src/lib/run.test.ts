@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { detailsFor, type Activity, type Point } from "./activities";
 import type { Plan, Run } from "./plan";
+import { TABLES } from "./scope";
 import { paceOf } from "./week";
 import { joinDetails, kmSplits, lapKinds, paceSeries, recentRuns, runDetail, runStats, zoneTime } from "./run";
 
@@ -250,19 +251,21 @@ describe("detailsFor", () => {
   it("is empty before the sync has fetched any details", () => {
     const file = path.join(dir, "empty.db");
     new DatabaseSync(file).close();
-    expect(detailsFor(["a"], file).size).toBe(0);
+    expect(detailsFor("user-a", ["a"], file).size).toBe(0);
   });
 
   it("reads laps and samples by activity id", () => {
     const file = path.join(dir, "cadent.db");
     const db = new DatabaseSync(file);
-    db.exec("CREATE TABLE details (activity_id TEXT PRIMARY KEY, laps TEXT NOT NULL, points TEXT NOT NULL)");
-    const insert = db.prepare("INSERT INTO details VALUES (?, ?, ?)");
-    insert.run("a", "[[1000, 370, 148, 155, 4, 172]]", "[[5, 14, 121, 2.71, 80.0], [10, 28, null, null, null]]");
-    insert.run("b", "[]", "[]");
+    db.exec(TABLES.details);
+    const insert = db.prepare("INSERT INTO details VALUES (?, ?, ?, ?)");
+    insert.run("user-a", "a", "[[1000, 370, 148, 155, 4, 172]]", "[[5, 14, 121, 2.71, 80.0], [10, 28, null, null, null]]");
+    insert.run("user-a", "b", "[]", "[]");
+    insert.run("user-b", "c", "[]", "[]");
     db.close();
 
-    expect(detailsFor(["a", "c"], file)).toEqual(
+    // "c" is another user's: not found for user-a.
+    expect(detailsFor("user-a", ["a", "c"], file)).toEqual(
       new Map([
         [
           "a",

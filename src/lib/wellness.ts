@@ -32,17 +32,17 @@ export type Readiness = {
   usual_rhr: number | null;
 };
 
-/** Wellness dated `from` to `to`, inclusive. */
-export function wellnessBetween(from: string, to: string, file = dbPath()): Wellness[] {
+/** The user's wellness dated `from` to `to`, inclusive. */
+export function wellnessBetween(userId: string, from: string, to: string, file = dbPath()): Wellness[] {
   return readTable(
     "wellness",
     [],
     (db) =>
       db
         .prepare(
-          "SELECT date, hrv_ms, hrv_week_ms, hrv_status, sleep_s, rhr FROM wellness WHERE date BETWEEN ? AND ? ORDER BY date",
+          "SELECT date, hrv_ms, hrv_week_ms, hrv_status, sleep_s, rhr FROM wellness WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY date",
         )
-        .all(from, to) as Wellness[],
+        .all(userId, from, to) as Wellness[],
     file,
   );
 }
