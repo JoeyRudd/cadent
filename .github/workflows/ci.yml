@@ -30,3 +30,20 @@ jobs:
       - run: uv run ruff check
       - run: uv run ruff format --check
       - run: uv run pytest
+
+  # Main once both jobs pass: the home server deploys whatever this branch points at (scripts/deploy.sh).
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, sync]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: deploy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Only ever forward: a newer main whose run finished first is already there.
+      - run: |
+          if git fetch --quiet origin deploy && git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then exit 0; fi
+          git push origin "$GITHUB_SHA:refs/heads/deploy"
