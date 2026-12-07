@@ -61,7 +61,7 @@ const TOOLS: Tool[] = [
     inputSchema: { type: "object", properties: {} },
     annotations: read,
     call: (_args, today, userId) => {
-      const current = currentPlan(userId);
+      const current = currentPlan(userId, today);
       if (!current) return { error: NO_PLAN };
       const activities = activitiesBetween(userId, current.weeks[0].start, today);
       return { today, name: current.name, race: current.race, zones: current.zones, weeks: planTotals(current, activities) };
@@ -76,7 +76,7 @@ const TOOLS: Tool[] = [
     annotations: read,
     call: (args, today, userId) => {
       const date = dayArg(args, "date", today);
-      const current = currentPlan(userId);
+      const current = currentPlan(userId, today);
       if (!current) return { error: NO_PLAN };
       const bounds = weekBounds(current, date);
       if (!bounds) return { error: "That day is outside the plan.", plan_starts: current.weeks[0].start };
@@ -93,7 +93,7 @@ const TOOLS: Tool[] = [
     annotations: read,
     call: (args, today, userId) => {
       const date = dayArg(args, "date");
-      const current = currentPlan(userId);
+      const current = currentPlan(userId, today);
       if (!current) return { error: NO_PLAN };
       const activities = activitiesBetween(userId, date, date);
       const details = dayDetails(userId, activities);
@@ -121,7 +121,7 @@ const TOOLS: Tool[] = [
     annotations: read,
     call: (args, today, userId) => {
       const limit = countArg(args, "limit", MAX_RUNS, 10);
-      const current = currentPlan(userId);
+      const current = currentPlan(userId, today);
       if (!current) return { error: NO_PLAN };
       return { today, runs: recentRuns(current, activitiesBetween(userId, addDays(today, -120), today), today, limit) };
     },
@@ -183,7 +183,7 @@ const TOOLS: Tool[] = [
     call: (args, today, userId) => {
       const date = dayArg(args, "date");
       // The run's planned day, which changes are keyed by: it differs from `date` once the run has moved.
-      const current = currentPlan(userId);
+      const current = currentPlan(userId, today);
       if (!current) return { error: NO_PLAN };
       const planned = runOn(current, date)?.planned_date ?? date;
       if (args.reset !== true) return tryChange(userId, planned, Number(args.distance_m), today, date);

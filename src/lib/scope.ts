@@ -1,6 +1,6 @@
 // Who each row belongs to. Before accounts every table held one person's data; now each row has a
 // user_id and a composite key. The first account adopts what was already there (rows, Garmin token,
-// Claude's connection). Server-only. The three tables the sync script writes are mirrored in
+// Claude's connection). Server-only. The four tables the sync script writes are mirrored in
 // sync/cadent_sync.py; keep the two in step.
 
 import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
@@ -41,6 +41,10 @@ export const TABLES = {
   laps TEXT NOT NULL,
   points TEXT NOT NULL,
   PRIMARY KEY (user_id, activity_id)
+)`,
+  syncs: `CREATE TABLE IF NOT EXISTS syncs (
+  user_id TEXT PRIMARY KEY,
+  synced_at TEXT NOT NULL
 )`,
   checkins: `CREATE TABLE IF NOT EXISTS checkins (
   user_id TEXT NOT NULL,

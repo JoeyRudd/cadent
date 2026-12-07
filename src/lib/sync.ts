@@ -4,6 +4,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+import { dbPath, readTable } from "./activities";
+
 const run = promisify(execFile);
 
 /** Garmin's API is slow; past this something is wrong (e.g. Garmin asking for an MFA code). */
@@ -12,8 +14,19 @@ export const TIMEOUT_MS = 120_000;
 /** `uv` arguments that run the sync script; add the script's own flags after them. */
 export const SCRIPT = ["run", "--no-dev", "--project", "sync", "python", "sync/cadent_sync.py"];
 
-// Cron keeps the full history; a tap only needs yesterday and today (about 7 Garmin requests, not 25).
+// Cron re-reads two weeks; a tap needs yesterday and today (about 7 Garmin requests, not 25). Both also fill
+// any gap since the last stored activity, so a week without syncs still comes in.
 const args = (userId: string) => [...SCRIPT, "--days", "1", "--wellness-days", "1", "--user", userId];
+
+/** When the user's last sync finished (ISO time), or undefined before the first. */
+export function lastSynced(userId: string, file = dbPath()): string | undefined {
+  return readTable(
+    "syncs",
+    undefined,
+    (db) => (db.prepare("SELECT synced_at FROM syncs WHERE user_id = ?").get(userId) as { synced_at: string } | undefined)?.synced_at,
+    file,
+  );
+}
 
 /** The script's exit code when there's no usable Garmin token (NOT_CONNECTED in cadent_sync.py). */
 const NOT_CONNECTED = 3;

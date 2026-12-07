@@ -16,7 +16,7 @@ import { changedNote, clock, km, pace, paceTarget, runTypeLabel, shortDayLabel, 
 import { checkInOn } from "@/lib/checkins";
 import { currentPlan, moveTargets, moveWarnings } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
-import { isDay, localDate, type Plan, type Run } from "@/lib/plan";
+import { isDay, localDate, runOn, type Plan, type Run } from "@/lib/plan";
 import {
   kmSplits,
   lapKinds,
@@ -84,8 +84,10 @@ async function Detail({
   await connection();
   const user = await verifySession();
   const today = localDate(new Date(), user.timeZone);
-  const moved = currentPlan(user.id);
+  const moved = currentPlan(user.id, today);
   if (!moved) return <NoPlan />;
+  // Moves are saved on top of the plan as the runner placed it; a run lined up with Garmin (autoMoves) stays put.
+  const placed = currentPlan(user.id);
   const activities = dayActivities(user.id, date);
   const detail = runDetail(moved, activities, date, today);
   const { run, planned_m, recorded, status, zone, hr } = detail;
@@ -174,10 +176,10 @@ async function Detail({
         )}
 
         {/* A recorded run stays put, unless it was moved there: then it can still go back. */}
-        {run && (!recorded || run.planned_date) && (
+        {run && placed && runOn(placed, date) && (!recorded || run.planned_date) && (
           <MoveRun
             action={moveRunFor.bind(null, date)}
-            days={weekDays(moved, date)}
+            days={weekDays(placed, date)}
             current={date}
             plannedOn={run.planned_date}
             warnings={moveWarnings(moved, date)}

@@ -153,6 +153,15 @@ export function weeksAway(start: string, thisWeek: string): string {
   return weeks < 0 ? `${-weeks} weeks ago` : `In ${weeks} weeks`;
 }
 
+/** How long ago `then` (an ISO time) was at `now`: "just now", "14 min ago", "3 h ago", "2 days ago". */
+export function ago(then: string, now: Date): string {
+  const minutes = Math.max(0, Math.floor((now.getTime() - new Date(then).getTime()) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return `${Math.floor(minutes / (24 * 60))} days ago`;
+}
+
 /** "Changed by Claude from 16.0 km" for a run whose distance Claude changed (changes.ts), otherwise undefined. */
 export function changedNote(run: Run): string | undefined {
   if (run.planned_distance_m === undefined) return undefined;

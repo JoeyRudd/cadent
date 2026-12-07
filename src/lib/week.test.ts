@@ -221,3 +221,13 @@ describe("activitiesBetween", () => {
     ]);
   });
 });
+
+describe("lifts", () => {
+  it("counts Garmin strength sessions on their day, and planned lifts done across the week", () => {
+    // The plan's Monday lift was done on Tuesday, and a second, unplanned one on Saturday.
+    const done = [activity("2026-10-27", 0, "strength_training"), activity("2026-10-31", 0, "strength_training"), activity("2026-10-27", 5000)];
+    const week = weekOf(plan, done, "2026-11-01")!;
+    expect(week.days.map((d) => d.lifted)).toEqual([0, 1, 0, 0, 0, 1, 0]);
+    expect(week).toMatchObject({ lifts_planned: 1, lifts_done: 1, actual_m: 5000 });
+  });
+});

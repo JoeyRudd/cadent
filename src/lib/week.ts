@@ -26,6 +26,8 @@ export type WeekDay = {
   pace_s_per_km: number | null;
   /** How many runs Garmin recorded that day. */
   recorded: number;
+  /** How many strength sessions Garmin recorded that day, planned or not. */
+  lifted: number;
   status: DayStatus;
 };
 
@@ -42,6 +44,9 @@ export type Week = {
   /** Planned runs, and how many of those days have a recorded run (a bonus run is not one). */
   runs_planned: number;
   runs_done: number;
+  /** Planned lifts, and how many of them a Garmin strength session covers (any day of the week counts). */
+  lifts_planned: number;
+  lifts_done: number;
 };
 
 /** "2026-10-26" + 6 → "2026-11-01". */
@@ -54,6 +59,11 @@ export function addDays(day: string, n: number): string {
 /** Garmin types: "running", "treadmill_running", "trail_running", … */
 export function isRun(activity: Activity): boolean {
   return activity.type.includes("running");
+}
+
+/** Garmin's "strength_training". */
+export function isLift(activity: Activity): boolean {
+  return activity.type === "strength_training";
 }
 
 export function dayStatus(planned_m: number, actual_m: number, date: string, today: string): DayStatus {
@@ -97,6 +107,7 @@ export function weekOf(plan: Plan, activities: Activity[], today: string, day = 
       duration_s,
       pace_s_per_km: paceOf(actual_m, duration_s),
       recorded: recorded.length,
+      lifted: activities.filter((a) => a.date === date && isLift(a)).length,
       status: dayStatus(planned_m, actual_m, date, today),
     };
   });
@@ -115,7 +126,13 @@ export function weekOf(plan: Plan, activities: Activity[], today: string, day = 
     pace_s_per_km: paceOf(actual_m, duration_s),
     runs_planned: days.reduce((sum, d) => sum + d.runs.length, 0),
     runs_done: days.filter((d) => d.runs.length > 0 && d.recorded > 0).length,
+    ...liftsOf(days),
   };
+}
+
+function liftsOf(days: WeekDay[]): { lifts_planned: number; lifts_done: number } {
+  const lifts_planned = days.reduce((n, d) => n + d.lifts.length, 0);
+  return { lifts_planned, lifts_done: Math.min(lifts_planned, days.reduce((n, d) => n + d.lifted, 0)) };
 }
 
 /** The Monday of the calendar week containing `day`, inside the plan or not. */

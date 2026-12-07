@@ -12,11 +12,12 @@ import { SyncButton } from "@/components/SyncButton";
 import { WeekStrip } from "@/components/WeekStrip";
 import { ICON_BUTTON, ROW_LINK } from "@/components/iconButton";
 import { activitiesBetween, type Activity } from "@/lib/activities";
-import { dayLabel, km, runTypeLabel, shortDayLabel, timeAndPace, weekday } from "@/lib/format";
+import { ago, dayLabel, km, runTypeLabel, shortDayLabel, timeAndPace, weekday } from "@/lib/format";
 import { currentPlan } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
 import { localDate, localHour, nextRun, sessionsOn, type Lift, type Plan, type Run } from "@/lib/plan";
 import { recentRuns } from "@/lib/run";
+import { lastSynced } from "@/lib/sync";
 import { addDays, weekOf, type WeekDay } from "@/lib/week";
 import { verifySession } from "@/lib/session";
 import { readinessOn, wellnessBetween } from "@/lib/wellness";
@@ -62,7 +63,7 @@ async function Today() {
   const user = await verifySession();
   const now = new Date();
   const day = localDate(now, user.timeZone);
-  const plan = currentPlan(user.id);
+  const plan = currentPlan(user.id, day);
   if (!plan) return <NoPlan />;
   const sessions = sessionsOn(plan, day);
   const lift = sessions.find((s): s is Lift => s.kind === "lift");
@@ -71,12 +72,16 @@ async function Today() {
   const lastWeek = week && activities && weekOf(plan, activities, day, addDays(week.start, -7));
   const today = week?.days.find((d) => d.date === day);
   const readiness = lastNight(user.id, day);
+  const synced = lastSynced(user.id);
 
   return (
     <>
       <header className="flex items-center justify-between">
         <div>
-          <p className="text-sm text-muted">{shortDayLabel(day)}</p>
+          <p className="text-sm text-muted">
+            {shortDayLabel(day)}
+            {synced && ` · Synced ${ago(synced, now)}`}
+          </p>
           <h1 className="mt-0.5 text-xl font-bold">{greeting(now, user.timeZone)}, {user.name.split(" ")[0]}</h1>
         </div>
         <div className="flex gap-2">

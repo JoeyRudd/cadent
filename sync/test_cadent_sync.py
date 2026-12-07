@@ -7,10 +7,14 @@ from pathlib import Path
 import pytest
 
 from cadent_sync import (
+    BACKFILL_DAYS,
+    DETAILS_PER_SYNC,
     NOT_CONNECTED,
+    days_to_sync,
     fetch_wellness,
     is_run,
     main,
+    mark_synced,
     missing_details,
     save,
     save_details,
@@ -61,19 +65,46 @@ def test_is_run_keeps_every_running_type():
         assert not is_run(activity(activityType={"typeKey": key}))
 
 
-def test_save_is_idempotent_and_skips_non_runs():
+def test_save_is_idempotent_and_keeps_every_activity_type():
     conn = sqlite3.connect(":memory:")
     activities = [
         activity(),
         activity(activityId=2, activityType={"typeKey": "trail_running"}),
-        activity(activityId=3, activityType={"typeKey": "cycling"}),
+        activity(activityId=3, activityType={"typeKey": "strength_training"}, distance=None),
     ]
-    assert save(conn, "u1", activities) == 2
-    assert save(conn, "u1", activities) == 2
-    assert conn.execute("SELECT id FROM activities ORDER BY id").fetchall() == [
-        ("2",),
-        ("21234567890",),
+    assert save(conn, "u1", activities) == 3
+    assert save(conn, "u1", activities) == 3
+    assert conn.execute("SELECT id, type, distance_m FROM activities ORDER BY id").fetchall() == [
+        ("2", "trail_running", 8047),
+        ("21234567890", "running", 8047),
+        ("3", "strength_training", 0),
     ]
+
+
+def test_days_to_sync_fills_the_gap_since_the_latest_activity():
+    conn = sqlite3.connect(":memory:")
+    today = date(2026, 12, 7)
+    assert days_to_sync(conn, "u1", 1, today) == BACKFILL_DAYS
+    save(conn, "u1", [activity(startTimeLocal="2026-11-02 07:00:00")])
+    assert days_to_sync(conn, "u1", 1, today) == 35
+    assert days_to_sync(conn, "u1", 60, today) == 60
+    save(conn, "u1", [activity(activityId=2, startTimeLocal="2026-12-06 07:00:00")])
+    assert days_to_sync(conn, "u1", 1, today) == 1
+    # Another user's runs don't count.
+    assert days_to_sync(conn, "u2", 1, today) == BACKFILL_DAYS
+    # A gap longer than the backfill is capped.
+    assert days_to_sync(conn, "u3", 1, today) == BACKFILL_DAYS
+    save(conn, "u3", [activity(startTimeLocal="2025-01-01 07:00:00")])
+    assert days_to_sync(conn, "u3", 1, today) == BACKFILL_DAYS
+
+
+def test_mark_synced_keeps_one_time_per_user():
+    conn = sqlite3.connect(":memory:")
+    mark_synced(conn, "u1")
+    mark_synced(conn, "u1")
+    rows = conn.execute("SELECT user_id, synced_at FROM syncs").fetchall()
+    assert [r[0] for r in rows] == ["u1"]
+    assert rows[0][1].endswith("+00:00")
 
 
 def test_save_updates_an_edited_activity():
@@ -150,6 +181,17 @@ def test_missing_details_skips_runs_already_fetched_and_non_runs():
     assert missing_details(conn, "u1", [first, second, ride]) == ["2"]
     # Another user hasn't fetched run 1 yet, whatever u1 has.
     assert missing_details(conn, "u2", [first, second, ride]) == ["1", "2"]
+
+
+def test_missing_details_takes_the_newest_runs_first_and_only_so_many():
+    conn = sqlite3.connect(":memory:")
+    runs = [
+        activity(activityId=n, startTimeLocal=f"2026-10-{n:02d} 07:00:00")
+        for n in range(1, DETAILS_PER_SYNC + 6)
+    ]
+    missing = missing_details(conn, "u1", runs)
+    assert len(missing) == DETAILS_PER_SYNC
+    assert missing[0] == str(DETAILS_PER_SYNC + 5)
 
 
 def test_to_wellness_row_maps_garmin_fields():

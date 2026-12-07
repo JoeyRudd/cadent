@@ -1,12 +1,12 @@
 // Runs moved to another day of their week, saved from the run detail screen. plan.json stays as
 // written; pages read the plan through withMoves. Server-only for the database parts.
 
-import { dbPath, readTable, writeTable } from "./activities";
+import { activitiesBetween, dbPath, readTable, writeTable, type Activity } from "./activities";
 import { savedChanges, withChanges } from "./changes";
 import { isDay, runOn, sessionsOn, type Plan, type Run } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
 import { TABLES } from "./scope";
-import { addDays, weekBounds } from "./week";
+import { addDays, isRun, weekBounds } from "./week";
 
 /** Planned date → the day the run now happens on. Keyed by the plan's date, so moving twice replaces the move. */
 export type Moves = Record<string, string>;
@@ -35,11 +35,44 @@ export function withMoves(plan: Plan, moves: Moves): Plan {
       return {
         ...week,
         sessions: week.sessions
-          .map((s) => (s.kind === "run" && applied.has(s.date) ? { ...s, date: applied.get(s.date)!, planned_date: s.date } : s))
+          .map((s) =>
+            s.kind === "run" && applied.has(s.date) ? { ...s, date: applied.get(s.date)!, planned_date: s.planned_date ?? s.date } : s,
+          )
           .sort((a, b) => a.date.localeCompare(b.date)),
       };
     }),
   };
+}
+
+/**
+ * Moves that line the plan up with what was run, keyed by each run's current day. The plan numbers runs in
+ * the order you do them, so a day with a recorded run keeps the run planned on it, or else takes the
+ * earliest run of its week not yet done. In the week holding `today`, a run still not done from an earlier
+ * day rolls forward, in order, to the next free day from today. Weeks after today are left as planned.
+ */
+export function autoMoves(plan: Plan, activities: Activity[], today: string): Moves {
+  const moves: Moves = {};
+  for (const week of plan.weeks) {
+    if (week.start > today) break;
+    const end = addDays(week.start, 6);
+    const ran = [...new Set(activities.filter((a) => isRun(a) && week.start <= a.date && a.date <= end).map((a) => a.date))].sort();
+    const runs = week.sessions.filter((s): s is Run => s.kind === "run");
+    const todo = runs.filter((r) => !ran.includes(r.date));
+    for (const day of ran) {
+      if (runs.some((r) => r.date === day)) continue;
+      const run = todo.shift();
+      if (run) moves[run.date] = day;
+    }
+    if (today > end) continue;
+    const free = Array.from({ length: 7 }, (_, i) => addDays(week.start, i)).filter(
+      (d) => d >= today && !ran.includes(d) && !todo.some((r) => r.date === d),
+    );
+    for (const run of todo.filter((r) => r.date < today)) {
+      const day = free.shift();
+      if (day) moves[run.date] = day;
+    }
+  }
+  return moves;
 }
 
 const hasRun = (plan: Plan, day: string) => sessionsOn(plan, day).some((s) => s.kind === "run");
@@ -74,18 +107,24 @@ export function moveWarnings(moved: Plan, day: string): string[] {
   const longRun = days
     .flatMap((d) => sessionsOn(moved, d))
     .find((s): s is Run => s.kind === "run" && s.type === "long");
-  if (longRun && sessionsOn(moved, addDays(longRun.date, -1)).some((s) => s.kind === "lift" && s.name.startsWith("Full-body"))) {
+  if (longRun && sessionsOn(moved, addDays(longRun.date, -1)).some((s) => s.kind === "lift" && /^full[- ]body/i.test(s.name))) {
     warnings.push("The long run is the day after a full-body lift. The plan keeps those apart.");
   }
   return warnings;
 }
 
-/** The user's plan with their saved changes and moves applied: what the pages show. Undefined before they've imported a plan; a database error reading moves shows the plan as written. */
-export function currentPlan(userId: string, file = dbPath()): Plan | undefined {
+/**
+ * The user's plan with their saved changes and moves applied: what the pages show. Given `today`, runs are
+ * also lined up with what Garmin recorded (autoMoves). Undefined before they've imported a plan; a database
+ * error reading moves or runs shows the plan as written.
+ */
+export function currentPlan(userId: string, today?: string, file = dbPath()): Plan | undefined {
   const written = getPlan(userId, file);
   if (!written) return undefined;
   try {
-    return withMoves(withChanges(written, savedChanges(userId, file)), savedMoves(userId, file));
+    const moved = withMoves(withChanges(written, savedChanges(userId, file)), savedMoves(userId, file));
+    if (today === undefined) return moved;
+    return withMoves(moved, autoMoves(moved, activitiesBetween(userId, moved.weeks[0].start, today, file), today));
   } catch (error) {
     console.error("Couldn't read moved runs", error);
     return written;

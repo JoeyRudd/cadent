@@ -13,7 +13,7 @@ import { activitiesBetween } from "@/lib/activities";
 import { hoursMinutes, km, pace, shortDate, weekProgress, weeksAway } from "@/lib/format";
 import { currentPlan, moveTargets } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
-import { localDate, type Plan } from "@/lib/plan";
+import { localDate, runOn, type Plan } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
 import { addDays, dayParam, mondayOf, neighbourWeeks, planTotals, weekBounds, weekOf, type Week } from "@/lib/week";
 
@@ -49,7 +49,7 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
   await connection();
   const user = await verifySession();
   const today = localDate(new Date(), user.timeZone);
-  const plan = currentPlan(user.id);
+  const plan = currentPlan(user.id, today);
   if (!plan) return <NoPlan />;
   const day = dayParam(param) ?? today;
   const bounds = weekBounds(plan, day);
@@ -122,7 +122,7 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
       key={week.start}
       days={week.days}
       today={today}
-      targets={movableRuns(plan, week)}
+      targets={movableRuns(currentPlan(user.id) ?? plan, week)}
       move={moveRun}
       prev={prev && weekHref(prev)}
       next={next && weekHref(next)}
@@ -132,10 +132,15 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
   );
 }
 
-/** For each day whose run can move, the days it can move to. A recorded run stays put unless it was moved there, as on run detail. */
-function movableRuns(moved: Plan, week: Week): Record<string, string[]> {
-  const movable = week.days.filter((d) => d.runs.length > 0 && (d.actual_m === 0 || d.runs.some((r) => r.planned_date)));
-  return Object.fromEntries(movable.map((d) => [d.date, moveTargets(moved, d.date)]));
+/**
+ * For each day whose run can move, the days it can move to. `placed` is the plan with the runner's own moves
+ * but not the ones lining it up with Garmin: those runs stay put. A recorded run stays put unless it was moved there.
+ */
+function movableRuns(placed: Plan, week: Week): Record<string, string[]> {
+  const movable = week.days.filter(
+    (d) => runOn(placed, d.date) && d.runs.length > 0 && (d.actual_m === 0 || d.runs.some((r) => r.planned_date)),
+  );
+  return Object.fromEntries(movable.map((d) => [d.date, moveTargets(placed, d.date)]));
 }
 
 /** The week's one number, then runs, time and pace (or, for a week to come, what's planned). */

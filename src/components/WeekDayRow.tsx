@@ -40,7 +40,7 @@ export function WeekDayRow({ day, isToday, drop }: { day: WeekDay; isToday: bool
   const tint = drop === "over" ? "bg-accent text-on-accent" : isToday ? "bg-accent-soft text-accent-ink" : "";
   const outline = drop === "free" ? "outline-2 -outline-offset-4 outline-dashed outline-accent" : "";
   const quiet = isToday || drop === "over" ? "" : "text-muted";
-  const size = hasRun || lifts ? "min-h-16 py-3" : "min-h-12 py-2";
+  const size = hasRun || lifts || day.lifted > 0 ? "min-h-16 py-3" : "min-h-12 py-2";
   const className = `flex items-center gap-3 px-4 ${size} ${tint} ${outline}`;
   const link = tint ? FOCUS_RING : ROW_LINK;
 
@@ -63,7 +63,13 @@ export function WeekDayRow({ day, isToday, drop }: { day: WeekDay; isToday: bool
         )}
         {changed && <p className={`text-sm ${quiet}`}>{changed}</p>}
         {recorded && <p className={`text-sm ${quiet}`}>{recorded}</p>}
-        {lifts && <p className={`text-sm ${quiet}`}>Lift: {lifts}</p>}
+        {lifts && (
+          <p className={`text-sm ${quiet}`}>
+            Lift: {lifts}
+            {day.lifted > 0 && " · done"}
+          </p>
+        )}
+        {!lifts && day.lifted > 0 && <p className={`text-sm ${quiet}`}>Bonus lift</p>}
         {detail && <p className={`text-sm ${quiet}`}>{detail}</p>}
       </div>
       {drop ? (

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ago,
   blockLabel,
   clock,
   dayLabel,
@@ -110,5 +111,15 @@ describe("week helpers", () => {
     expect(weeksAway("2026-10-05", now)).toBe("3 weeks ago");
     expect(weeksAway("2026-11-02", now)).toBe("Next week");
     expect(weeksAway("2026-11-16", now)).toBe("In 3 weeks");
+  });
+});
+
+describe("ago", () => {
+  const now = new Date("2026-12-07T15:00:00Z");
+  it("says how long ago, in the largest unit that reads naturally", () => {
+    expect(ago("2026-12-07T14:59:40+00:00", now)).toBe("just now");
+    expect(ago("2026-12-07T14:46:00+00:00", now)).toBe("14 min ago");
+    expect(ago("2026-12-07T12:00:00+00:00", now)).toBe("3 h ago");
+    expect(ago("2026-12-04T15:00:00+00:00", now)).toBe("3 days ago");
   });
 });

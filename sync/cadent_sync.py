@@ -1,5 +1,5 @@
-"""Pull recent Garmin runs, their laps and samples, and overnight wellness (HRV, sleep, resting HR) into
-Cadent's SQLite database."""
+"""Pull recent Garmin activities (runs with their laps and samples, lifts and the rest), and overnight
+wellness (HRV, sleep, resting HR) into Cadent's SQLite database."""
 
 import argparse
 import json
@@ -7,14 +7,14 @@ import os
 import re
 import sqlite3
 import sys
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Every row belongs to one user (user_id). The app (src/lib/scope.ts) rebuilds the old one-user tables
-# into these shapes, and owns that migration; keep the three tables here in step with it.
+# into these shapes, and owns that migration; keep the four tables here in step with it.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS activities (
   user_id TEXT NOT NULL,
@@ -83,6 +83,22 @@ DETAIL_POINTS = 500
 
 # Readiness compares last night with the 7 nights before it, so older wellness is never read.
 WELLNESS_DAYS = 7
+
+# When the user's last sync finished: the app shows it beside the Sync button.
+SYNCS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS syncs (
+  user_id TEXT PRIMARY KEY,
+  synced_at TEXT NOT NULL
+)
+"""
+
+# How far back a sync reaches when there's a gap since the last stored activity, or nothing stored yet:
+# enough for a training block. One request lists them all; it's the details that cost.
+BACKFILL_DAYS = 120
+
+# Runs to fetch laps and samples for in one sync (two requests each), newest first, so a backfill stays
+# within the app's time limit. Later syncs fetch the rest.
+DETAILS_PER_SYNC = 15
 
 
 def round_or_none(value: float | None) -> int | None:
@@ -163,7 +179,8 @@ def check_scoped(conn: sqlite3.Connection) -> None:
 
 
 def save(conn: sqlite3.Connection, user_id: str, activities: list[dict]) -> int:
-    rows = [{**to_row(a), "user_id": user_id} for a in activities if is_run(a)]
+    """Every activity, not just runs: the app shows lifts done, and only ever reads runs where it means runs."""
+    rows = [{**to_row(a), "user_id": user_id} for a in activities]
     with conn:
         conn.execute(SCHEMA)
         conn.executemany(UPSERT, rows)
@@ -171,15 +188,39 @@ def save(conn: sqlite3.Connection, user_id: str, activities: list[dict]) -> int:
 
 
 def missing_details(conn: sqlite3.Connection, user_id: str, activities: list[dict]) -> list[str]:
-    """Ids of the runs in `activities` with no details row yet for the user."""
+    """Ids of the runs in `activities` with no details row yet for the user, newest first, at most DETAILS_PER_SYNC."""
     conn.execute(DETAILS_SCHEMA)
     have = {
         row[0]
         for row in conn.execute("SELECT activity_id FROM details WHERE user_id = ?", (user_id,))
     }
-    return [
-        row["id"] for row in (to_row(a) for a in activities if is_run(a)) if row["id"] not in have
-    ]
+    runs = sorted(
+        (to_row(a) for a in activities if is_run(a)), key=lambda row: row["date"], reverse=True
+    )
+    return [row["id"] for row in runs if row["id"] not in have][:DETAILS_PER_SYNC]
+
+
+def days_to_sync(conn: sqlite3.Connection, user_id: str, days: int, today: date) -> int:
+    """At least `days`, reaching back to the day of the user's latest stored activity so a gap (no sync for a
+    while) fills in; BACKFILL_DAYS when nothing is stored yet, and never more."""
+    conn.execute(SCHEMA)
+    latest = conn.execute(
+        "SELECT MAX(date) FROM activities WHERE user_id = ?", (user_id,)
+    ).fetchone()[0]
+    if latest is None:
+        return BACKFILL_DAYS
+    gap = (today - date.fromisoformat(latest)).days
+    return min(max(days, gap), BACKFILL_DAYS)
+
+
+def mark_synced(conn: sqlite3.Connection, user_id: str) -> None:
+    with conn:
+        conn.execute(SYNCS_SCHEMA)
+        conn.execute(
+            "INSERT INTO syncs (user_id, synced_at) VALUES (?, ?)"
+            " ON CONFLICT(user_id) DO UPDATE SET synced_at = excluded.synced_at",
+            (user_id, datetime.now(UTC).isoformat(timespec="seconds")),
+        )
 
 
 def save_details(conn: sqlite3.Connection, user_id: str, row: dict) -> None:
@@ -323,7 +364,7 @@ def fetch_wellness(garmin, days: int, today: date) -> list[dict]:
 def sync_user(
     conn: sqlite3.Connection, user_id: str, days: int, wellness_days: int
 ) -> tuple[int, int]:
-    """Syncs one user's runs, details and wellness; returns how many runs and nights were saved."""
+    """Syncs one user's activities, run details and wellness; returns how many activities and nights were saved."""
     account = tokens_dir(user_id) / ACCOUNT_FILE
     garmin = login(user_id)
     # Settings reads this file as "connected": keep it in step with whether the token works,
@@ -332,18 +373,24 @@ def sync_user(
         account.write_text(json.dumps({"name": garmin.get_full_name()}))
     # Runs first, so a failing wellness or details call never costs the runs.
     today = today_for(conn, user_id)
-    activities = fetch(garmin, days, today)
+    activities = fetch(garmin, days_to_sync(conn, user_id, days, today), today)
     count = save(conn, user_id, activities)
     nights = save_wellness(conn, user_id, fetch_wellness(garmin, wellness_days, today))
     # One run at a time, so each run's details are kept even if a later one fails.
     for activity_id in missing_details(conn, user_id, activities):
         save_details(conn, user_id, fetch_details(garmin, activity_id))
+    mark_synced(conn, user_id)
     return count, nights
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--days", type=int, default=14, help="how many days back to sync")
+    parser.add_argument(
+        "--days",
+        type=int,
+        default=14,
+        help="how many days back to sync at least; a gap since the last stored activity is filled too",
+    )
     parser.add_argument(
         "--wellness-days",
         type=int,
@@ -404,7 +451,7 @@ def main() -> None:
                 print(f"Sync failed for {user_id}: {error}", file=sys.stderr)
                 continue
             print(
-                f"Synced {count} runs from the last {args.days} days and {nights} days of wellness"
+                f"Synced {count} activities and {nights} days of wellness"
                 f" for {user_id} to {db_path}"
             )
     finally:
