@@ -10,6 +10,7 @@ import { MoveRun } from "@/components/MoveRun";
 import { FOCUS_RING, ICON_BUTTON } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { Laps, Splits } from "@/components/Splits";
+import { Banner, Tile, type Tone } from "@/components/Tile";
 import { LineChart } from "@/components/charts/LineChart";
 import { ZoneTime } from "@/components/charts/ZoneTime";
 import { activitiesBetween, dayDetails, type Activity, type Details } from "@/lib/activities";
@@ -78,14 +79,6 @@ function DetailPlaceholder() {
   );
 }
 
-type Tone = "on" | "off" | "plain";
-
-const BANNERS: Record<Tone, { box: string; title: string }> = {
-  on: { box: "bg-on-plan-soft", title: "text-on-plan" },
-  off: { box: "bg-off-plan-soft", title: "text-off-plan" },
-  plain: { box: "border border-line bg-surface", title: "text-ink" },
-};
-
 // Reads the clock and the database, so it renders per request instead of at build time.
 async function Detail({
   params,
@@ -136,10 +129,7 @@ async function Detail({
       </header>
 
       <div className="mt-4 space-y-3">
-        <section className={`flex flex-col gap-1 rounded-card px-4 py-3.5 ${BANNERS[banner.tone].box}`}>
-          <p className={`text-lg font-bold ${BANNERS[banner.tone].title}`}>{banner.title}</p>
-          <p className="text-sm leading-snug text-ink">{banner.body}</p>
-        </section>
+        <Banner {...banner} />
 
         {(run || recorded) && (
           <div className="grid grid-cols-2 gap-2.5">
@@ -182,16 +172,6 @@ async function Detail({
 
         {recorded && <RunData details={detailsOn(user.id, activities)} plan={moved} run={run} recorded={recorded} />}
 
-        {connectorUrls() && (run || recorded) && (
-          <AskClaude
-            question={
-              recorded
-                ? `Using Cadent, how did my run on ${date} go? Compare it with the plan, my splits, heart rate and sleep.`
-                : `Using Cadent, look at my ${run ? runTypeLabel(run.type).toLowerCase() : ""} run on ${date}. Am I ready for it, or should I change it?`
-            }
-          />
-        )}
-
         {/* A recorded run stays put, unless it was moved there: then it can still go back. One Cadent lined up moves itself. */}
         {run && !run.lined_up && (!recorded || run.planned_date) && (
           <MoveRun
@@ -200,6 +180,16 @@ async function Detail({
             current={date}
             plannedOn={run.planned_date}
             warnings={moveWarnings(moved, date)}
+          />
+        )}
+
+        {connectorUrls() && (run || recorded) && (
+          <AskClaude
+            question={
+              recorded
+                ? `Using Cadent, how did my run on ${date} go? Compare it with the plan, my splits, heart rate and sleep.`
+                : `Using Cadent, look at my ${run ? runTypeLabel(run.type).toLowerCase() : ""} run on ${date}. Am I ready for it, or should I change it?`
+            }
           />
         )}
       </div>
@@ -439,39 +429,4 @@ function verdict(
   if (hr === "below") return { tone: "off", title: "Easier than planned", body: `${on}.${hrNote}` };
   const body = hr === "in" ? `${on}, and your average heart rate was in ${zone}.` : `${on}.`;
   return { tone: "on", title: "Right on plan", body };
-}
-
-/** One plan-vs-actual figure; a dash when Garmin has nothing for it. */
-function Tile({
-  label,
-  value,
-  unit,
-  plan,
-  pill,
-}: {
-  label: string;
-  value?: string;
-  unit?: string;
-  plan?: string;
-  pill?: { label: string; onPlan: boolean } | false;
-}) {
-  return (
-    <div className="flex flex-col gap-1 rounded-card border border-line bg-surface p-3.5">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="text-2xl font-bold">
-        {value ?? "-"}
-        {unit && value !== undefined && <span className="text-sm font-medium text-muted"> {unit}</span>}
-      </p>
-      {plan && <p className="text-xs text-muted">{plan}</p>}
-      {pill && (
-        <p
-          className={`self-start rounded-full px-2 py-0.5 text-xs font-semibold ${
-            pill.onPlan ? "bg-on-plan-soft text-on-plan" : "bg-off-plan-soft text-off-plan"
-          }`}
-        >
-          {pill.label}
-        </p>
-      )}
-    </div>
-  );
 }

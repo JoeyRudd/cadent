@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PRIMARY_BUTTON } from "@/components/iconButton";
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/iconButton";
 import { StatusPill } from "@/components/StatusPill";
 import {
   blockLabel,
@@ -106,9 +106,17 @@ export function RunCard({
         </p>
       )}
 
-      <Link href={`/run/${run.date}`} className={`flex items-center justify-center ${PRIMARY_BUTTON}`}>
-        {done ? "See your run" : "See session details"}
-      </Link>
+      <div className="flex gap-2">
+        <Link href={`/run/${run.date}`} className={`flex flex-1 items-center justify-center ${PRIMARY_BUTTON}`}>
+          {done ? "See your run" : "See session details"}
+        </Link>
+        {/* One tap to the day picker: a run still to do can move, unless Cadent lined it up itself. */}
+        {!done && !run.lined_up && (
+          <Link href={`/run/${run.date}#move`} className={`bg-surface px-5 ${SECONDARY_BUTTON}`}>
+            Move
+          </Link>
+        )}
+      </div>
       {children}
     </section>
   );

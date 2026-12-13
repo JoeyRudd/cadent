@@ -705,9 +705,9 @@
           "date": "2026-12-15",
           "kind": "run",
           "type": "easy",
-          "distance_m": 10000,
+          "distance_m": 9000,
           "zone": "z2",
-          "duration_s": 3900
+          "duration_s": 3600
         },
         {
           "date": "2026-12-16",
@@ -752,9 +752,9 @@
           "date": "2026-12-17",
           "kind": "run",
           "type": "easy",
-          "distance_m": 10000,
+          "distance_m": 8000,
           "zone": "z2",
-          "duration_s": 3900,
+          "duration_s": 3300,
           "extras": [
             {
               "type": "strides",
@@ -768,7 +768,7 @@
           "type": "long",
           "distance_m": 19000,
           "zone": "z2",
-          "duration_s": 7500
+          "duration_s": 7200
         },
         {
           "date": "2026-12-19",
@@ -792,9 +792,9 @@
           "date": "2026-12-22",
           "kind": "run",
           "type": "easy",
-          "distance_m": 10000,
+          "distance_m": 8000,
           "zone": "z2",
-          "duration_s": 3900
+          "duration_s": 3300
         },
         {
           "date": "2026-12-23",
@@ -839,9 +839,9 @@
           "date": "2026-12-24",
           "kind": "run",
           "type": "easy",
-          "distance_m": 10000,
+          "distance_m": 9000,
           "zone": "z2",
-          "duration_s": 3900,
+          "duration_s": 3600,
           "extras": [
             {
               "type": "strides",
@@ -855,7 +855,7 @@
           "type": "long",
           "distance_m": 19000,
           "zone": "z2",
-          "duration_s": 7500
+          "duration_s": 7200
         },
         {
           "date": "2026-12-26",
@@ -938,14 +938,6 @@
           "kind": "lift",
           "name": "Full body (light)",
           "after_run": true
-        },
-        {
-          "date": "2027-01-03",
-          "kind": "run",
-          "type": "easy",
-          "distance_m": 5000,
-          "zone": "z2",
-          "duration_s": 2100
         }
       ]
     },
@@ -963,9 +955,9 @@
           "date": "2027-01-05",
           "kind": "run",
           "type": "easy",
-          "distance_m": 7000,
+          "distance_m": 9000,
           "zone": "z2",
-          "duration_s": 2700
+          "duration_s": 3600
         },
         {
           "date": "2027-01-06",
@@ -1010,9 +1002,9 @@
           "date": "2027-01-07",
           "kind": "run",
           "type": "easy",
-          "distance_m": 8000,
+          "distance_m": 9000,
           "zone": "z2",
-          "duration_s": 3300,
+          "duration_s": 3600,
           "extras": [
             {
               "type": "strides",
@@ -1024,23 +1016,15 @@
           "date": "2027-01-09",
           "kind": "run",
           "type": "long",
-          "distance_m": 20000,
+          "distance_m": 19000,
           "zone": "z2",
-          "duration_s": 7800
+          "duration_s": 7500
         },
         {
           "date": "2027-01-09",
           "kind": "lift",
           "name": "Full body",
           "after_run": true
-        },
-        {
-          "date": "2027-01-10",
-          "kind": "run",
-          "type": "easy",
-          "distance_m": 7000,
-          "zone": "z2",
-          "duration_s": 2700
         }
       ]
     },
@@ -1058,9 +1042,9 @@
           "date": "2027-01-12",
           "kind": "run",
           "type": "easy",
-          "distance_m": 8000,
+          "distance_m": 9000,
           "zone": "z2",
-          "duration_s": 3300
+          "duration_s": 3600
         },
         {
           "date": "2027-01-13",
@@ -1105,9 +1089,9 @@
           "date": "2027-01-14",
           "kind": "run",
           "type": "easy",
-          "distance_m": 8000,
+          "distance_m": 9000,
           "zone": "z2",
-          "duration_s": 3300,
+          "duration_s": 3600,
           "extras": [
             {
               "type": "strides",
@@ -1119,23 +1103,15 @@
           "date": "2027-01-16",
           "kind": "run",
           "type": "long",
-          "distance_m": 20000,
+          "distance_m": 19000,
           "zone": "z2",
-          "duration_s": 7800
+          "duration_s": 7500
         },
         {
           "date": "2027-01-16",
           "kind": "lift",
           "name": "Full body",
           "after_run": true
-        },
-        {
-          "date": "2027-01-17",
-          "kind": "run",
-          "type": "easy",
-          "distance_m": 8000,
-          "zone": "z2",
-          "duration_s": 3300
         }
       ]
     },
@@ -1214,23 +1190,15 @@
           "date": "2027-01-23",
           "kind": "run",
           "type": "long",
-          "distance_m": 20000,
+          "distance_m": 19000,
           "zone": "z2",
-          "duration_s": 7800
+          "duration_s": 7500
         },
         {
           "date": "2027-01-23",
           "kind": "lift",
           "name": "Full body",
           "after_run": true
-        },
-        {
-          "date": "2027-01-24",
-          "kind": "run",
-          "type": "easy",
-          "distance_m": 8000,
-          "zone": "z2",
-          "duration_s": 3300
         }
       ]
     },
@@ -1318,14 +1286,6 @@
           "kind": "lift",
           "name": "Full body (light)",
           "after_run": true
-        },
-        {
-          "date": "2027-01-31",
-          "kind": "run",
-          "type": "easy",
-          "distance_m": 7000,
-          "zone": "z2",
-          "duration_s": 2700
         }
       ]
     },
@@ -2492,7 +2452,8 @@
           "kind": "run",
           "type": "shakeout",
           "distance_m": 3000,
-          "zone": "z1"
+          "zone": "z1",
+          "duration_s": 1200
         },
         {
           "date": "2027-05-02",

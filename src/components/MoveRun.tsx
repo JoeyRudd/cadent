@@ -24,7 +24,7 @@ export function MoveRun({
   const [error, formAction, pending] = useActionState(action, undefined);
 
   return (
-    <form action={formAction} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+    <form id="move" action={formAction} className="flex scroll-mt-4 flex-col gap-3 rounded-card border border-line bg-surface p-4">
       <div>
         <h2 className="font-semibold">Move this run</h2>
         <p className="text-sm text-muted">
