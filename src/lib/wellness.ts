@@ -48,7 +48,7 @@ export function wellnessBetween(userId: string, from: string, to: string, file =
 }
 
 /** Rounded mean of the numbers present, or null if there are none. */
-function usual(values: (number | null)[]): number | null {
+export function usual(values: (number | null)[]): number | null {
   const present = values.filter((v): v is number => v !== null);
   return present.length ? Math.round(present.reduce((sum, v) => sum + v, 0) / present.length) : null;
 }

@@ -8,7 +8,7 @@ import { Readiness } from "@/components/Readiness";
 import { RunCard } from "@/components/RunCard";
 import { SyncButton } from "@/components/SyncButton";
 import { WeekStrip } from "@/components/WeekStrip";
-import { ROW_LINK } from "@/components/iconButton";
+import { FOCUS_RING } from "@/components/iconButton";
 import { activitiesBetween, type Activity } from "@/lib/activities";
 import { ago, dayLabel, distance, runTypeLabel, targetText, timeAndPace, weekday, type Prefs } from "@/lib/format";
 import { currentPlan } from "@/lib/moves";
@@ -138,42 +138,53 @@ function Hero({
   if (day < start) return <Message>Plan starts {dayLabel(start)}.</Message>;
   if (day > plan.race.date) return <Message>Plan complete. Well run.</Message>;
   const next = nextRun(plan, day);
-  const nextUp = next && (
-    <Link
-      href={`/run/${next.date}`}
-      className={`-mx-2 flex min-h-11 items-center gap-2 rounded-button px-2 ${ROW_LINK}`}
-    >
-      <span className="flex-1 text-muted">
-        Next: {runTypeLabel(next.type)} {targetText(next, prefs)}, {weekday(next.date)}
-      </span>
-      <Chevron />
-    </Link>
-  );
   if (run) {
     return (
       <RunCard run={run} zones={plan.zones} number={runNumber(plan, run)} lift={lift} lifted={lifted} done={done} prefs={prefs}>
-        {done && nextUp}
+        {done && next && <UpNext run={next} prefs={prefs} className="bg-surface" />}
       </RunCard>
     );
   }
 
   return (
-    <section className="flex flex-col gap-1 rounded-card bg-surface p-5">
-      <p className="text-2xl font-semibold">{done ? "Bonus run" : lift ? "Strength day" : "Rest day"}</p>
-      {done && (
-        <p className="text-muted">
-          {distance(done.actual_m, prefs.units)}, {timeAndPace(done.duration_s, done.pace_s_per_km, prefs.units)}
-        </p>
-      )}
-      {lift && (
-        <p className="text-muted">
-          Lift: {lift.name}
-          {lifted && " · done"}
-        </p>
-      )}
-      {!lift && lifted && <p className="text-muted">Bonus lift done</p>}
-      {nextUp && <div className="mt-2">{nextUp}</div>}
+    <section className="flex flex-col gap-4 rounded-card bg-surface p-5.5">
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-semibold uppercase tracking-wider text-muted">Today</p>
+        <p className="text-4xl font-bold tracking-tight">{done ? "Bonus run" : lift ? "Strength day" : "Rest day"}</p>
+        {done && (
+          <p className="text-muted">
+            {distance(done.actual_m, prefs.units)}, {timeAndPace(done.duration_s, done.pace_s_per_km, prefs.units)}
+          </p>
+        )}
+        {!done && !lift && !lifted && <p className="text-muted">No run planned. Recovery is part of the plan.</p>}
+        {lift && (
+          <p className="text-muted">
+            Lift: {lift.name}
+            {lifted && " · done"}
+          </p>
+        )}
+        {!lift && lifted && <p className="text-muted">Bonus lift done</p>}
+      </div>
+      {next && <UpNext run={next} prefs={prefs} className="bg-accent-soft" />}
     </section>
+  );
+}
+
+/** The next run as a card that opens it; `className` sets a background that stands out from the card it's on. */
+function UpNext({ run, prefs, className }: { run: Run; prefs: Prefs; className: string }) {
+  return (
+    <Link
+      href={`/run/${run.date}`}
+      className={`flex min-h-14 items-center gap-3 rounded-button px-4 py-3 text-accent-ink active:opacity-80 ${FOCUS_RING} ${className}`}
+    >
+      <span className="flex-1">
+        <span className="block text-xs font-semibold uppercase tracking-wider">Up next · {weekday(run.date)}</span>
+        <span className="block font-semibold text-ink">
+          {runTypeLabel(run.type)} {targetText(run, prefs)}
+        </span>
+      </span>
+      <Chevron />
+    </Link>
   );
 }
 

@@ -19,6 +19,7 @@ this file records the rules they encode.
 | `surface` | `#FFFFFF` | `#1C2420` | Cards |
 | `line` | `#DFE3D5` | `#2C3631` | Borders |
 | `ink` / `muted` | `#20271F` / `#5D665B` | `#ECF0EC` / `#A0AAA3` | Text |
+| `quiet` | `#8A9686` | `#627269` | Chart marks that aren't the one to look at (3:1 on `surface`, never text) |
 | `accent` / `on-accent` | `#277A70` / `#FFFFFF` | `#5FB3A7` / `#0F2420` | Primary actions, today's session |
 | `accent-soft` / `accent-ink` | `#E1EFEA` / `#1F6259` | `#1E3430` / `#9FD3CA` | Today's hero card |
 | `on-plan` / `on-plan-soft` | `#2F6A3B` / `#E1EDDD` | `#8FD4A8` / `#1A3324` | Target hit |
