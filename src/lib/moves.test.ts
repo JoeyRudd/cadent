@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import type { Activity } from "./activities";
-import { autoMoves, moveError, moveTargets, moveWarnings, saveMove, savedMoves, withMoves } from "./moves";
+import { autoMoves, moveChoices, moveError, moveWarnings, saveMove, saveMoves, savedMoves, withMoves } from "./moves";
 import { sessionsOn, type Plan, type Session } from "./plan";
 import { weekOf } from "./week";
 
@@ -29,6 +29,24 @@ const PLAN: Plan = {
   weeks: [{ index: 17, start: "2026-10-26", cutback: false, sessions: SESSIONS }],
 };
 
+// The same week, then a second with two runs and the race on its Sunday.
+const TWO_WEEKS: Plan = {
+  ...PLAN,
+  race: { ...PLAN.race, date: "2026-11-08" },
+  weeks: [
+    ...PLAN.weeks,
+    {
+      index: 18,
+      start: "2026-11-02",
+      cutback: false,
+      sessions: [
+        { date: "2026-11-03", kind: "run", type: "easy", distance_m: 6000 },
+        { date: "2026-11-08", kind: "run", type: "race", distance_m: 21097 },
+      ],
+    },
+  ],
+};
+
 const runOn = (plan: Plan, day: string) => sessionsOn(plan, day).find((s) => s.kind === "run");
 
 function activity(date: string, distance_m: number): Activity {
@@ -43,7 +61,7 @@ describe("withMoves", () => {
     expect(sessionsOn(moved, "2026-10-28").map((s) => s.kind)).toEqual(["run", "lift"]);
   });
 
-  it("ignores a move out of the run's week, left over from an older plan", () => {
+  it("ignores a move outside the plan's weeks, left over from an older plan", () => {
     const moved = withMoves(PLAN, { "2026-10-27": "2026-11-03" });
     expect(runOn(moved, "2026-10-27")).not.toHaveProperty("planned_date");
   });
@@ -53,6 +71,19 @@ describe("withMoves", () => {
     expect(sessionsOn(moved, "2026-10-29").filter((s) => s.kind === "run")).toHaveLength(1);
     expect(sessionsOn(moved, "2026-10-30").filter((s) => s.kind === "run")).toHaveLength(1);
     expect(runOn(moved, "2026-10-31")).toMatchObject({ type: "long" });
+  });
+
+  it("swaps two runs moved onto each other's days", () => {
+    const moved = withMoves(PLAN, { "2026-10-27": "2026-10-28", "2026-10-28": "2026-10-27" });
+    expect(runOn(moved, "2026-10-27")).toMatchObject({ type: "tempo", planned_date: "2026-10-28" });
+    expect(runOn(moved, "2026-10-28")).toMatchObject({ type: "easy", planned_date: "2026-10-27" });
+  });
+
+  it("moves a run into another week of the plan", () => {
+    const moved = withMoves(TWO_WEEKS, { "2026-10-31": "2026-11-04" });
+    expect(moved.weeks[0].sessions.some((s) => s.kind === "run" && s.type === "long")).toBe(false);
+    expect(moved.weeks[1].sessions).toContainEqual(expect.objectContaining({ date: "2026-11-04", type: "long" }));
+    expect(weekOf(moved, [], "2026-11-04")?.planned_m).toBe(6000 + 15000 + 21097);
   });
 });
 
@@ -68,28 +99,39 @@ describe("a moved week against Garmin", () => {
 });
 
 describe("moveError", () => {
-  it("allows a free day in the same week", () => {
+  it("allows any other day of the plan, a day with a run included", () => {
     expect(moveError(PLAN, "2026-10-27", "2026-10-30")).toBeUndefined();
-    expect(moveError(PLAN, "2026-10-27", "2026-10-26")).toBeUndefined();
+    expect(moveError(PLAN, "2026-10-27", "2026-10-29")).toBeUndefined();
+    expect(moveError(TWO_WEEKS, "2026-10-27", "2026-11-05")).toBeUndefined();
   });
 
-  it("refuses another week, the same day, a day with a run, or a day with nothing to move", () => {
-    expect(moveError(PLAN, "2026-10-27", "2026-11-02")).toMatch(/this week/);
-    expect(moveError(PLAN, "2026-10-27", "2026-10-27")).toMatch(/this week/);
-    expect(moveError(PLAN, "2026-10-27", "not-a-day")).toMatch(/this week/);
-    expect(moveError(PLAN, "2026-10-27", "2026-10-29")).toMatch(/already has a run/);
+  it("refuses the same day, a day outside the plan, or a day with nothing to move", () => {
+    expect(moveError(PLAN, "2026-10-27", "2026-10-27")).toMatch(/another day/);
+    expect(moveError(PLAN, "2026-10-27", "2026-11-02")).toMatch(/another day/);
+    expect(moveError(PLAN, "2026-10-27", "not-a-day")).toMatch(/another day/);
     expect(moveError(PLAN, "2026-10-30", "2026-10-26")).toMatch(/no run/);
+  });
+
+  it("keeps the race on race day, and a recorded run where it was run", () => {
+    expect(moveError(TWO_WEEKS, "2026-11-08", "2026-11-07")).toMatch(/race day/);
+    expect(moveError(TWO_WEEKS, "2026-11-03", "2026-11-08")).toMatch(/race day/);
+    expect(moveError(PLAN, "2026-10-27", "2026-10-29", new Set(["2026-10-29"]))).toMatch(/can't swap/);
+    expect(moveError(PLAN, "2026-10-27", "2026-10-30", new Set(["2026-10-27"]))).toMatch(/stays where you ran/);
   });
 });
 
-describe("moveTargets", () => {
-  it("is the days of the week without a run", () => {
-    expect(moveTargets(PLAN, "2026-10-27")).toEqual(["2026-10-26", "2026-10-30"]);
+describe("moveChoices", () => {
+  it("is the run's week and the one after, each day with its run and why it's blocked", () => {
+    const weeks = moveChoices(TWO_WEEKS, "2026-10-27", new Set(["2026-10-29"]));
+    expect(weeks.map((w) => w.start)).toEqual(["2026-10-26", "2026-11-02"]);
+    expect(weeks[0].days[1]).toEqual({ date: "2026-10-27" });
+    expect(weeks[0].days[2]).toEqual({ date: "2026-10-28", run: "tempo" });
+    expect(weeks[0].days[3]).toMatchObject({ run: "easy", blocked: expect.stringMatching(/done/) });
+    expect(weeks[1].days[6]).toMatchObject({ run: "race", blocked: expect.stringMatching(/race day/) });
   });
 
-  it("is empty for a day with no run or outside the plan", () => {
-    expect(moveTargets(PLAN, "2026-10-30")).toEqual([]);
-    expect(moveTargets(PLAN, "2026-11-02")).toEqual([]);
+  it("is empty outside the plan", () => {
+    expect(moveChoices(PLAN, "2026-11-10", new Set())).toEqual([]);
   });
 });
 
@@ -120,6 +162,12 @@ describe("saveMove", () => {
     expect(savedMoves("user-b", file)).toEqual({});
     saveMove("user-a", "2026-10-27", "2026-10-27", file);
     expect(savedMoves("user-a", file)).toEqual({});
+  });
+
+  it("saves a swap's two moves together", () => {
+    const file = path.join(dir, "swap.db");
+    saveMoves("user-a", [["2026-10-27", "2026-10-28"], ["2026-10-28", "2026-10-27"]], file);
+    expect(savedMoves("user-a", file)).toEqual({ "2026-10-27": "2026-10-28", "2026-10-28": "2026-10-27" });
   });
 });
 
