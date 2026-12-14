@@ -7,6 +7,11 @@ import planJson from "../../data/plan.json";
 import { savedChanges, saveChange } from "./changes";
 import { NO_PLAN, getPlan, importCheckedPlan, importPlan, savePlan } from "./plans";
 import { saveMove, savedMoves, tryMove } from "./moves";
+import { writeTable } from "./activities";
+import { saveLiftDay, savedLiftDays } from "./lifts";
+import { parsePlan } from "./planfile";
+import { TABLES } from "./scope";
+import { addDays } from "./week";
 import type { Plan } from "./plan";
 
 const dir = mkdtempSync(path.join(tmpdir(), "cadent-plans-"));
@@ -117,5 +122,45 @@ describe("importCheckedPlan", () => {
 
   it("says what's wrong with a malformed file", () => {
     expect(importCheckedPlan("user-a", "{", "2026-11-01", path.join(dir, "checked-bad.db"))).toEqual({ error: "That isn't valid JSON." });
+  });
+});
+
+describe("following the shipped plan", () => {
+  // The shipped plan as an older plan.json had it: one run made longer.
+  const older = (() => {
+    const plan = JSON.parse(shipped) as Plan;
+    const run = plan.weeks[0].sessions.find((s) => s.kind === "run")!;
+    if (run.kind === "run") run.distance_m = (run.distance_m ?? 0) + 1000;
+    return plan;
+  })();
+  const firstRun = older.weeks[0].sessions.find((s) => s.kind === "run")!.date;
+
+  it("brings a plan imported from plan.json up to date, keeping moves and lift days", () => {
+    const file = path.join(dir, "follow.db");
+    importPlan("user-a", shipped, file);
+    // As if plan.json changed since: the saved plan is the older one.
+    writeTable("", (db) => db.prepare("UPDATE plans SET json = ? WHERE user_id = ?").run(JSON.stringify(older), "user-a"), file);
+    saveMove("user-a", firstRun, addDays(firstRun, 1), file);
+    saveLiftDay("user-a", firstRun, "Upper", null, file);
+    saveChange("user-a", firstRun, 9000, file);
+    expect({ plan: getPlan("user-a", file) }).toEqual(parsePlan(shipped));
+    expect(savedMoves("user-a", file)).toEqual({ [firstRun]: addDays(firstRun, 1) });
+    expect(savedLiftDays("user-a", file)).toEqual({ [firstRun]: "Upper" });
+    // That run changed in the new plan, so a distance checked against the old one goes.
+    expect(savedChanges("user-a", file)).toEqual({});
+  });
+
+  it("follows a plan adopted before following was kept, if it has the shipped plan's name", () => {
+    const file = path.join(dir, "adopted.db");
+    writeTable(TABLES.plans, (db) => db.prepare("INSERT INTO plans VALUES (?, ?, ?)").run("user-a", JSON.stringify(older), "then"), file);
+    expect({ plan: getPlan("user-a", file) }).toEqual(parsePlan(shipped));
+  });
+
+  it("leaves a plan the user imported themselves", () => {
+    const file = path.join(dir, "own-plan.db");
+    importPlan("user-a", JSON.stringify(older), file);
+    expect({ plan: getPlan("user-a", file) }).toEqual(parsePlan(JSON.stringify(older)));
+    importPlan("user-b", other("B's plan"), file);
+    expect(getPlan("user-b", file)?.name).toBe("B's plan");
   });
 });

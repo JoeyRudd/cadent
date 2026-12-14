@@ -75,6 +75,10 @@ export const TABLES = {
   saved_at TEXT NOT NULL,
   PRIMARY KEY (user_id, date)
 )`,
+  plan_follows: `CREATE TABLE IF NOT EXISTS plan_follows (
+  user_id TEXT PRIMARY KEY,
+  follows INTEGER NOT NULL CHECK (follows IN (0, 1))
+)`,
   plans: `CREATE TABLE IF NOT EXISTS plans (
   user_id TEXT PRIMARY KEY,
   json TEXT NOT NULL,
