@@ -155,8 +155,9 @@ const TOOLS: Tool[] = [
   {
     name: "move_run",
     description:
-      "Moves the run now on `from` to another day of the same week with no run on it. Moving it back to its planned_date " +
-      "undoes the move. Returns rest-day warnings for the week, or why it couldn't move.",
+      "Moves the run now on `from` to any other day of the plan. A run already on `to` swaps onto `from`, unless it is " +
+      "the race or Garmin has recorded it. Moving it back to its planned_date undoes the move. Returns rest-day warnings " +
+      "for the week it lands in, or why it couldn't move.",
     inputSchema: {
       type: "object",
       properties: { from: day("The day the run is on now."), to: day("The day to move it to.") },

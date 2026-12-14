@@ -31,7 +31,7 @@ import {
   type Units,
 } from "@/lib/format";
 import { checkInOn } from "@/lib/checkins";
-import { currentPlan, moveTargets, moveWarnings } from "@/lib/moves";
+import { canMove, currentPlan, moveChoices, moveWarnings } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
 import { isDay, localDate, type Plan, type Run } from "@/lib/plan";
 import {
@@ -46,7 +46,7 @@ import {
   type RunDetail,
 } from "@/lib/run";
 import { verifySession } from "@/lib/session";
-import { mondayOf, weekBounds, weekOf } from "@/lib/week";
+import { addDays, isRun, mondayOf, weekBounds } from "@/lib/week";
 
 import { moveRunFor, saveCheckInFor } from "./actions";
 
@@ -116,6 +116,17 @@ async function Detail({
   // Back goes to the week it was opened from, otherwise to Today.
   const back = from === "week" ? `/week?start=${weekBounds(moved, date)?.start ?? mondayOf(date)}` : "/";
 
+  const move = run && canMove(moved, run, !!recorded) && (
+    <MoveRun
+      action={moveRunFor.bind(null, date)}
+      weeks={moveWeeks(user.id, date)}
+      current={date}
+      today={today}
+      plannedOn={run.planned_date}
+      warnings={moveWarnings(moved, date)}
+    />
+  );
+
   return (
     <>
       <header className="flex items-center gap-3">
@@ -130,6 +141,9 @@ async function Detail({
 
       <div className="mt-4 space-y-3">
         <Banner {...banner} />
+
+        {/* A run still to do: moving it is the thing to do here, ahead of the empty figures. */}
+        {!recorded && move}
 
         {(run || recorded) && (
           <div className="grid grid-cols-2 gap-2.5">
@@ -172,16 +186,7 @@ async function Detail({
 
         {recorded && <RunData details={detailsOn(user.id, activities)} plan={moved} run={run} recorded={recorded} />}
 
-        {/* A recorded run stays put, unless it was moved there: then it can still go back. One Cadent lined up moves itself. */}
-        {run && !run.lined_up && (!recorded || run.planned_date) && (
-          <MoveRun
-            action={moveRunFor.bind(null, date)}
-            days={weekDays(user.id, date)}
-            current={date}
-            plannedOn={run.planned_date}
-            warnings={moveWarnings(moved, date)}
-          />
-        )}
+        {recorded && move}
 
         {connectorUrls() && (run || recorded) && (
           <AskClaude
@@ -373,14 +378,16 @@ function Fold({ title, note, children }: { title: string; note?: string; childre
 }
 
 /**
- * Monday to Sunday of the run's week; a day is free when the run on `date` could move there. Moves are saved
- * on top of the plan as the runner placed it, without the runs Cadent lined up, so that's what's checked.
+ * The run's week and the weeks either side, for the move picker. Moves are saved on top of the plan as the
+ * runner placed it, without the runs Cadent lined up, so that's what's checked.
  */
-function weekDays(userId: string, date: string) {
+function moveWeeks(userId: string, date: string) {
   const placed = currentPlan(userId);
-  if (!placed) return [];
-  const free = moveTargets(placed, date);
-  return (weekOf(placed, [], date)?.days ?? []).map((day) => ({ date: day.date, free: free.includes(day.date) }));
+  const week = placed && weekBounds(placed, date);
+  if (!week) return [];
+  // Days Garmin recorded a run on: a run there is done, so it can't swap.
+  const ran = activitiesBetween(userId, addDays(week.start, -7), addDays(week.end, 7)).filter(isRun);
+  return moveChoices(placed, date, new Set(ran.map((a) => a.date)));
 }
 
 /** The check-in already saved for the day. A database error shows an empty form rather than failing the page. */

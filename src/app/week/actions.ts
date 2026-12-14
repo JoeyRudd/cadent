@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 
 import { LIFT_NAMES, saveLiftDay } from "@/lib/lifts";
-import { savedPlan, savedWarnings } from "@/lib/moves";
+import { savedPlan, savedWarnings, tryMove, type MoveResult } from "@/lib/moves";
 import { isDay, sessionsOn } from "@/lib/plan";
 import { getPlan, NO_PLAN } from "@/lib/plans";
 import { verifySession } from "@/lib/session";
@@ -39,4 +39,18 @@ export async function toggleLiftDay(_prev: LiftResult | undefined, form: FormDat
   // Outside the try: a saved lift day must never report a failure.
   refresh();
   return { warnings: savedWarnings(user.id, date) };
+}
+
+/** Moves the run now on `from` to `to` (swapping with a run there), from a drag on the Week page, then refreshes it. */
+export async function moveRunTo(from: string, to: string): Promise<MoveResult> {
+  const user = await verifySession();
+  let result: MoveResult;
+  try {
+    result = tryMove(user.id, from, to);
+  } catch (error) {
+    console.error("Couldn't move run", error);
+    return { error: "Couldn't move the run. Try again in a moment." };
+  }
+  if ("warnings" in result) refresh();
+  return result;
 }

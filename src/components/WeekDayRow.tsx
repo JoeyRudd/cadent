@@ -70,10 +70,13 @@ export function WeekDayRow({ day, isToday, prefs }: { day: WeekDay; isToday: boo
         {!lifts && day.lifted > 0 && <p className={`text-sm ${quiet}`}>Bonus lift</p>}
         {detail && <p className={`text-sm ${quiet}`}>{detail}</p>}
       </div>
-      <div className="flex w-20 flex-col items-end gap-1">
-        {ran && <p className="font-semibold">{actual}</p>}
-        <StatusPill status={day.status} />
-      </div>
+      {/* Only once there's a result to show, so a day still to come keeps the room for its plan. */}
+      {(ran || day.status === "missed") && (
+        <div className="flex w-20 flex-col items-end gap-1">
+          {ran && <p className="font-semibold">{actual}</p>}
+          <StatusPill status={day.status} />
+        </div>
+      )}
       {hasRun && <Chevron />}
     </>
   );

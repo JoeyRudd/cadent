@@ -2,11 +2,12 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { toggleLiftDay } from "@/app/week/actions";
+import { moveRunTo, toggleLiftDay } from "@/app/week/actions";
 import { AskClaude } from "@/components/AskClaude";
 import { Arrow, Chevron } from "@/components/Chevron";
 import { ICON_BUTTON, ROW_LINK } from "@/components/iconButton";
 import { LiftDays } from "@/components/LiftDays";
+import { MovableDays } from "@/components/MovableDays";
 import { NoPlan } from "@/components/NoPlan";
 import { Stat } from "@/components/Stat";
 import { WeekDayRow } from "@/components/WeekDayRow";
@@ -15,7 +16,7 @@ import { activitiesBetween } from "@/lib/activities";
 import { planFindings } from "@/lib/changes";
 import { paceIn, perUnit, shortDate, target, weekProgress, weekTotals, weeksAway, type Prefs } from "@/lib/format";
 import { LIFT_NAMES } from "@/lib/lifts";
-import { currentPlan } from "@/lib/moves";
+import { canMove, currentPlan } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
@@ -100,13 +101,20 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
         <>
           <Summary week={week} today={today} previous={previous} prefs={user.prefs} />
           <PlanWarnings userId={user.id} week={week} />
-          <ol className="mt-4 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+          <MovableDays action={moveRunTo}>
             {week.days.map((d) => (
-              <li key={d.date}>
-                <WeekDayRow day={d} isToday={d.date === today} prefs={user.prefs} />
+              <li
+                key={d.date}
+                data-date={d.date}
+                className="relative flex bg-surface first:rounded-t-card last:rounded-b-card data-dragging:z-10 data-dragging:shadow-lg data-dragging:ring-2 data-dragging:ring-accent data-drop:bg-accent-soft"
+              >
+                <div className="min-w-0 flex-1">
+                  <WeekDayRow day={d} isToday={d.date === today} prefs={user.prefs} />
+                </div>
+                {d.runs.length > 0 && canMove(plan, d.runs[0], d.recorded > 0) && <Grip date={d.date} />}
               </li>
             ))}
-          </ol>
+          </MovableDays>
           <LiftDays
             key={`lifts-${week.start}`}
             action={toggleLiftDay}
@@ -211,6 +219,27 @@ function PageLink({ start, label, next }: { start?: string; label: string; next?
   return (
     <Link href={weekHref(start)} aria-label={label} className={ICON_BUTTON}>
       <Arrow next={next} />
+    </Link>
+  );
+}
+
+/** A run's drag handle. Tapped, or with the keyboard, it opens the run's day picker instead. */
+function Grip({ date }: { date: string }) {
+  return (
+    <Link
+      href={`/run/${date}?from=week#move`}
+      data-drag={date}
+      aria-label={`Move the run on ${shortDate(date)}`}
+      className={`flex w-12 shrink-0 cursor-grab touch-none items-center justify-center text-muted active:cursor-grabbing ${ROW_LINK}`}
+    >
+      <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="currentColor">
+        <circle cx="9" cy="6" r="1.6" />
+        <circle cx="15" cy="6" r="1.6" />
+        <circle cx="9" cy="12" r="1.6" />
+        <circle cx="15" cy="12" r="1.6" />
+        <circle cx="9" cy="18" r="1.6" />
+        <circle cx="15" cy="18" r="1.6" />
+      </svg>
     </Link>
   );
 }
