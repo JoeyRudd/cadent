@@ -95,7 +95,7 @@ export function LineChart({
     <div>
       <p className="text-sm text-muted" aria-live="polite">
         {sample?.[1] != null ? `At ${km(sample[0])} km` : "Average"}{" "}
-        <span className="text-lg font-bold text-ink">{format.value(sample?.[1] ?? average)}</span> {format.unit}
+        <span className="text-lg font-semibold text-ink">{format.value(sample?.[1] ?? average)}</span> {format.unit}
       </p>
       <svg
         role="img"

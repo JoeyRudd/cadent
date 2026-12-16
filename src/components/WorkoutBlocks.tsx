@@ -29,7 +29,7 @@ function Reps({ name, laps, units }: { name: string; laps: BlockLap[]; units: Un
           <tr key={n} className="border-t border-line">
             <th scope="row" className="py-2 text-left font-medium">{n + 1}</th>
             <td className="py-2 text-right">{clock(rep.lap.duration_s)}</td>
-            <td className="py-2 text-right font-bold">
+            <td className="py-2 text-right font-semibold">
               {rep.pace_s_per_km !== null ? paceIn(rep.pace_s_per_km, units) : "-"}
               {rep.pace && <Pill label={PACE_WORDS[rep.pace]} onPlan={rep.pace === "on"} />}
             </td>
