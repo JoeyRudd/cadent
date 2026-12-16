@@ -10,10 +10,12 @@ import { MoveRun } from "@/components/MoveRun";
 import { FOCUS_RING, ICON_BUTTON } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { Laps, Splits } from "@/components/Splits";
+import { WorkoutBlocks } from "@/components/WorkoutBlocks";
 import { Banner, Tile, type Tone } from "@/components/Tile";
 import { LineChart } from "@/components/charts/LineChart";
 import { ZoneTime } from "@/components/charts/ZoneTime";
 import { activitiesBetween, dayDetails, type Activity, type Details } from "@/lib/activities";
+import { matchBlocks, repsSummary } from "@/lib/blocks";
 import {
   changedNote,
   clock,
@@ -184,7 +186,7 @@ async function Detail({
 
         {recorded && <CheckIn key={date} action={saveCheckInFor.bind(null, date)} saved={savedCheckIn(user.id, date)} />}
 
-        {recorded && <RunData details={detailsOn(user.id, activities)} plan={moved} run={run} recorded={recorded} />}
+        {recorded && <RunData details={detailsOn(user.id, activities)} plan={moved} run={run} recorded={recorded} units={units} />}
 
         {recorded && move}
 
@@ -237,11 +239,13 @@ function RunData({
   plan,
   run,
   recorded,
+  units,
 }: {
   details?: Details;
   plan: Plan;
   run?: Run;
   recorded: Recorded;
+  units: Units;
 }) {
   // A treadmill run without distance has nothing to draw along.
   if (!details || details.points.length < 2 || details.points.at(-1)!.distance_m <= 0) {
@@ -273,7 +277,26 @@ function RunData({
     : repBand
       ? `Shaded: ${reps!.label} reps ${paceTarget(reps!.pace_s_per_km!)}. Elevation underneath.`
       : "No pace target in the plan for this run. Elevation underneath.";
-  const kinds = lapKinds(details.laps);
+  // A workout's blocks lined up with its laps lead; when they don't fit, the plan goes just above the laps or splits, opened.
+  const matched = run?.blocks && matchBlocks(run.blocks, details.laps);
+  // A planned workout's laps are judged against its blocks, or plainly not matched: never named from pace as well.
+  const kinds = run?.blocks?.length ? undefined : lapKinds(details.laps);
+  const unmatched = !!run?.blocks?.length && !matched;
+  const hasLaps = details.laps.length > 1;
+  const workout = run?.blocks && (
+    <Part
+      title="Workout"
+      note={
+        matched
+          ? (repsSummary(matched) ?? "Each block next to its laps")
+          : hasLaps
+            ? `Your ${details.laps.length} laps don't line up with the plan's blocks, so here's the plan, with your laps below.`
+            : "Your watch didn't split this run into the workout's blocks, so here's the plan, with your splits below."
+      }
+    >
+      <WorkoutBlocks blocks={run.blocks} matched={matched} units={units} />
+    </Part>
+  );
 
   return (
     <section aria-labelledby="watch" className="rounded-card border border-line bg-surface p-4">
@@ -291,6 +314,8 @@ function RunData({
       </p>
 
       <div className="mt-2 divide-y divide-line">
+        {matched && workout}
+
         {paceValues.length > 1 && recorded.pace_s_per_km !== null && (
           <Part title="Pace" note={paceNote}>
             <LineChart
@@ -326,14 +351,17 @@ function RunData({
           </Part>
         )}
 
-        {details.laps.length > 1 && (
-          <Fold title="Laps" note={kinds ? "Named from their pace" : "As your watch recorded them"}>
+        {unmatched && workout}
+
+        {hasLaps && (
+          <Fold open={unmatched} title="Laps" note={kinds ? "Named from their pace" : "As your watch recorded them"}>
             <Laps laps={details.laps} kinds={kinds} target={repBand} />
           </Fold>
         )}
 
         {splits.length > 0 && (
           <Fold
+            open={unmatched && !hasLaps}
             title="Splits"
             note={`${runBand ? "Longer bar is faster, green on target" : "Longer bar is faster"}${
               fastest ? `. Fastest: km ${fastest.km}, ${pace(fastest.pace_s_per_km)}` : ""
@@ -359,10 +387,20 @@ function Part({ title, note, children }: { title: string; note?: string; childre
   );
 }
 
-/** A Part closed by default, for the long tables (laps, splits): the title opens it. */
-function Fold({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+/** A Part closed unless `open`, for the long tables (laps, splits): the title opens it. */
+function Fold({
+  title,
+  note,
+  open,
+  children,
+}: {
+  title: string;
+  note?: string;
+  open?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <details className="group py-4 last:pb-0">
+    <details open={open} className="group py-4 last:pb-0">
       <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-button ${FOCUS_RING}`}>
         <span className="flex-1">
           <span className="block font-semibold">{title}</span>
