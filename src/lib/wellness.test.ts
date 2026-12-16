@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { TABLES } from "./scope";
-import { readinessOn, wellnessBetween, type Wellness } from "./wellness";
+import { readinessOn, usualRange, wellnessBetween, type Wellness } from "./wellness";
 
 function night(date: string, overrides: Partial<Wellness> = {}): Wellness {
   return { date, hrv_ms: 58, hrv_week_ms: 55, hrv_status: "BALANCED", sleep_s: 26400, rhr: 52, ...overrides };
@@ -40,6 +40,17 @@ describe("readinessOn", () => {
   it("has no status or usual values while Garmin builds a baseline", () => {
     const readiness = readinessOn([night("2026-10-29", { hrv_week_ms: null, hrv_status: "NONE" })], "2026-10-29");
     expect(readiness).toMatchObject({ status: null, hrv_week_ms: null, usual_sleep_s: null, usual_rhr: null });
+  });
+});
+
+describe("usualRange", () => {
+  it("is the mean plus or minus one standard deviation, skipping missing nights", () => {
+    // Mean 90, sample SD 2.
+    expect(usualRange([88, null, 90, 92])).toEqual({ lo: 88, hi: 92 });
+  });
+
+  it("says nothing from fewer than three nights", () => {
+    expect(usualRange([80, null, 90])).toBeNull();
   });
 });
 
