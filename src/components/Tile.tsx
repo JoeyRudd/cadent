@@ -33,7 +33,7 @@ export function Tile({
   pill?: { label: string; onPlan: boolean } | false;
 }) {
   return (
-    <div className="flex flex-col gap-1 rounded-card bg-surface p-3.5">
+    <div className="flex flex-col gap-1 py-3">
       <p className="text-xs text-muted">{label}</p>
       <p className="text-2xl font-semibold">
         {value ?? "-"}

@@ -69,13 +69,8 @@ function DetailPlaceholder() {
       <div className="h-11" />
       <div className="mt-4 space-y-3">
         <div className="h-20 rounded-card bg-surface" />
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="h-28 rounded-card bg-surface" />
-          <div className="h-28 rounded-card bg-surface" />
-          <div className="h-28 rounded-card bg-surface" />
-          <div className="h-28 rounded-card bg-surface" />
-        </div>
-        <div className="h-64 rounded-card bg-surface" />
+        <div className="h-48" />
+        <div className="h-64" />
       </div>
     </div>
   );
@@ -148,7 +143,7 @@ async function Detail({
         {!recorded && move}
 
         {(run || recorded) && (
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 px-1">
             <Tile
               label="Distance"
               value={recorded && dist(recorded.distance_m, units)}
@@ -232,7 +227,7 @@ function domainOf(values: number[], pad: number, band?: [number, number]): [numb
   return [Math.min(lo, band?.[0] ?? lo) - pad, Math.max(hi, band?.[1] ?? hi) + pad];
 }
 
-// Everything the watch recorded beyond the tiles, as one card: a quiet stats line, pace and heart rate
+// Everything the watch recorded beyond the tiles, as one section: a quiet stats line, pace and heart rate
 // along the run, zones, then a workout's laps (its story) ahead of the kilometre splits.
 function RunData({
   details,
@@ -250,7 +245,7 @@ function RunData({
   // A treadmill run without distance has nothing to draw along.
   if (!details || details.points.length < 2 || details.points.at(-1)!.distance_m <= 0) {
     return (
-      <p className="rounded-card border border-line bg-surface p-4 text-sm text-muted">
+      <p className="pt-2 text-sm text-muted">
         Splits and charts show up here once Garmin sends this run&apos;s details.
       </p>
     );
@@ -299,7 +294,7 @@ function RunData({
   );
 
   return (
-    <section aria-labelledby="watch" className="rounded-card border border-line bg-surface p-4">
+    <section aria-labelledby="watch" className="pt-4">
       <h2 id="watch" className="text-lg font-semibold">
         From your watch
       </h2>

@@ -5,6 +5,9 @@ import { useActionState, useState } from "react";
 import { PRIMARY_BUTTON } from "@/components/iconButton";
 import type { CheckIn as Saved, CheckInState } from "@/lib/checkins";
 
+// An option not picked.
+const IDLE = "border border-line bg-surface text-ink";
+
 // Foster's modified CR-10 anchors (Foster et al. 2001), effort 1 first. The scale words only some numbers;
 // 6, 8 and 9 are described by the anchors either side.
 const ANCHORS = [
@@ -35,10 +38,10 @@ export function CheckIn({
   const unchanged = state.saved !== undefined && state.saved.effort === effort && state.saved.pain === pain;
 
   return (
-    <form action={formAction} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+    <form action={formAction} className="flex flex-col gap-3 border-y border-line py-5">
       <h2 className="font-semibold">How did it feel?</h2>
 
-      <div role="radiogroup" aria-label="Effort" className="grid grid-cols-10 gap-1">
+      <div role="radiogroup" aria-label="Effort" className="grid grid-cols-5 gap-2">
         {ANCHORS.map((anchor, i) => {
           const n = i + 1;
           return (
@@ -50,7 +53,7 @@ export function CheckIn({
               aria-label={`Effort ${n} of 10, ${anchor}`}
               onClick={() => setEffort(n)}
               className={`h-11 rounded-lg text-sm font-semibold active:opacity-70 ${
-                effort === n ? "bg-accent text-on-accent" : "border border-line bg-bg text-ink"
+                effort === n ? "bg-accent text-on-accent" : IDLE
               }`}
             >
               {n}
@@ -79,7 +82,7 @@ export function CheckIn({
             aria-checked={pain === false}
             onClick={() => setPain(false)}
             className={`h-11 rounded-full px-4 text-sm font-semibold active:opacity-70 ${
-              pain === false ? "bg-on-plan-soft text-on-plan" : "border border-line text-ink"
+              pain === false ? "bg-on-plan-soft text-on-plan" : IDLE
             }`}
           >
             No
@@ -90,7 +93,7 @@ export function CheckIn({
             aria-checked={pain === true}
             onClick={() => setPain(true)}
             className={`h-11 rounded-full px-4 text-sm font-semibold active:opacity-70 ${
-              pain === true ? "border border-warning text-warning" : "border border-line text-ink"
+              pain === true ? "border border-warning text-warning" : IDLE
             }`}
           >
             Yes
