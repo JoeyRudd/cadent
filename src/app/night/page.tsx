@@ -90,7 +90,7 @@ async function Night() {
           <Arrow />
         </BackLink>
         <div>
-          <h1 className="text-xl font-bold">Last night</h1>
+          <h1 className="text-xl font-semibold">Last night</h1>
           <p className="text-sm text-muted">
             {weekday(addDays(day, -1))} night into {shortDayLabel(day)}
           </p>
