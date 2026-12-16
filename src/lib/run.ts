@@ -40,7 +40,7 @@ export function paceRange(target: NonNullable<Run["pace_s_per_km"]>): [number, n
 }
 
 /** Inside the target's [fast, slow] range. */
-function versusPace(target: NonNullable<Run["pace_s_per_km"]>, actual: number): RunDetail["pace"] {
+export function versusPace(target: NonNullable<Run["pace_s_per_km"]>, actual: number): RunDetail["pace"] {
   const [fast, slow] = paceRange(target);
   if (actual < fast) return "fast";
   if (actual > slow) return "slow";
