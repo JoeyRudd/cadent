@@ -54,6 +54,19 @@ export function usual(values: (number | null)[]): number | null {
 }
 
 /**
+ * The usual range: the mean of the nights given, plus or minus one standard deviation. HRV (and sleep and
+ * resting HR alike) is judged against your own normal spread, not against zero. Null with fewer than three
+ * nights, too few to say what's usual.
+ */
+export function usualRange(values: (number | null)[]): { lo: number; hi: number } | null {
+  const present = values.filter((v): v is number => v !== null);
+  if (present.length < 3) return null;
+  const mean = present.reduce((sum, v) => sum + v, 0) / present.length;
+  const sd = Math.sqrt(present.reduce((sum, v) => sum + (v - mean) ** 2, 0) / (present.length - 1));
+  return { lo: Math.round(mean - sd), hi: Math.round(mean + sd) };
+}
+
+/**
  * Last night against the 7 nights before it. Undefined when Garmin has nothing for last night.
  * HRV's average is Garmin's own; sleep and resting HR are averaged here.
  */

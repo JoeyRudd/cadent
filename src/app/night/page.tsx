@@ -10,7 +10,7 @@ import { hoursMinutes, shortDayLabel, weekday } from "@/lib/format";
 import { localDate } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
 import { addDays } from "@/lib/week";
-import { readinessOn, usual, wellnessBetween, type HrvStatus, type Readiness, type Wellness } from "@/lib/wellness";
+import { readinessOn, usualRange, wellnessBetween, type HrvStatus, type Readiness, type Wellness } from "@/lib/wellness";
 
 // How many nights the trend shows: two weeks, enough to see a dip against the usual.
 const NIGHTS = 14;
@@ -132,7 +132,7 @@ async function Night() {
             <div>
               <h2 className="font-semibold">Last {NIGHTS} nights</h2>
               <p className="text-sm text-muted">
-                {readiness ? "Last night is the teal bar on the right; the" : "The"} dashed line is your usual.
+                {readiness ? "Last night is the larger teal dot on the right; the" : "The"} shaded band is your usual range, once there are three nights to go on.
               </p>
             </div>
             <Trend label="HRV" unit="ms" nights={nights.map((n) => n.hrv_ms)} show={String} />
@@ -155,14 +155,16 @@ function nightsBefore(userId: string, day: string): Wellness[] {
   }
 }
 
-// Drawing space; the SVG scales to the card's width.
+// Drawing space; the SVG scales to the card's width. R leaves room for last night's dot at the edges.
 const W = 280;
 const H = 48;
-const GAP = 4;
+const R = 4;
 
 /**
- * One measure night by night as bars, oldest on the left, against a dashed line at the usual. Last night's
- * bar is the accent; the rest are quieter but still 3:1 against the card. A missing night leaves a gap.
+ * One measure night by night as dots, oldest on the left, over a shaded band for the usual range. The scale
+ * fits the nights and the band rather than starting at zero: a dot is read by its place against the band,
+ * not by its height, so a 78 vs 90 ms night isn't drawn as four times the difference. Last night's dot is
+ * larger and the accent; the rest are quieter but still 3:1 against the card. A missing night leaves a gap.
  */
 function Trend({
   label,
@@ -177,48 +179,41 @@ function Trend({
 }) {
   const values = nights.filter((v): v is number => v !== null);
   if (values.length === 0) return null;
-  const [lo, hi] = [Math.min(...values), Math.max(...values)];
-  // Bars start below the lowest night, so a small change still shows as a difference in height.
-  const floor = lo - (hi - lo || hi * 0.1) * 0.5;
-  const width = (W - GAP * (nights.length - 1)) / nights.length;
+  const [min, max] = [Math.min(...values), Math.max(...values)];
   const last = nights.at(-1);
-  const typical = usual(nights.slice(0, -1));
-  // `|| 1`: every night at 0 would otherwise divide by zero.
-  const y = (v: number) => H - Math.max(3, ((v - floor) / (hi - floor || 1)) * H);
+  // The 7 nights before last night, the same window as the tiles' usual.
+  const band = usualRange(nights.slice(-8, -1));
+  // The drawing's domain: every night and the whole band.
+  const [lo, hi] = [Math.min(min, band?.lo ?? min), Math.max(max, band?.hi ?? max)];
+  const x = (i: number) => R + (i * (W - 2 * R)) / (nights.length - 1);
+  // Every night the same would otherwise divide by zero; they then sit mid-chart.
+  const y = (v: number) => (hi === lo ? H / 2 : H - R - ((v - lo) / (hi - lo)) * (H - 2 * R));
+  const range = (a: number, b: number) => `${show(a)} to ${show(b)}`;
 
   return (
     <figure className="flex flex-col gap-2">
       <figcaption className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-medium">{label}</span>
         <span className="text-sm text-muted">
-          {show(lo)} to {show(hi)} {unit}
+          {band ? `usual ${range(band.lo, band.hi)}` : range(min, max)} {unit}
         </span>
       </figcaption>
       <svg
         role="img"
-        aria-label={`${label} over the last ${nights.length} nights: from ${show(lo)} to ${show(hi)} ${unit}${
-          last != null ? `, last night ${show(last)}` : ""
-        }.`}
+        aria-label={`${label} over the last ${nights.length} nights: from ${range(min, max)} ${unit}${
+          band ? `, usually ${range(band.lo, band.hi)}` : ""
+        }${last != null ? `, last night ${show(last)}` : ""}.`}
         viewBox={`0 0 ${W} ${H}`}
         className="w-full"
       >
+        {band && (
+          <rect x={0} y={y(band.hi)} width={W} height={Math.max(2, y(band.lo) - y(band.hi))} rx={3} className="fill-line" />
+        )}
         {nights.map((v, i) => {
           if (v === null) return null;
-          return (
-            <rect
-              key={i}
-              x={i * (width + GAP)}
-              y={y(v)}
-              width={width}
-              height={H - y(v)}
-              rx={3}
-              className={i === nights.length - 1 ? "fill-accent" : "fill-quiet"}
-            />
-          );
+          const isLast = i === nights.length - 1;
+          return <circle key={i} cx={x(i)} cy={y(v)} r={isLast ? R : 2.5} className={isLast ? "fill-accent" : "fill-quiet"} />;
         })}
-        {typical !== null && (
-          <line x1={0} x2={W} y1={y(typical)} y2={y(typical)} className="stroke-ink" strokeWidth={1.5} strokeDasharray="4 4" />
-        )}
       </svg>
     </figure>
   );
