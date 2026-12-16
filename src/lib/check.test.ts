@@ -28,13 +28,16 @@ function activity(date: string, km: number, type = "running"): Activity {
   return { id: date, date, type, distance_m: km * 1000, duration_s: km * 360, avg_hr: null };
 }
 
-function spikes(p: Plan, activities: Activity[]) {
-  return checkPlan(p, activities).filter((f) => f.code === LONG_RUN_SPIKE);
+// A day before any plan: the history is only the 30 days before the plan, and every planned run counts.
+const BEFORE = "2000-01-01";
+
+function spikes(p: Plan, activities: Activity[], today = BEFORE) {
+  return checkPlan(p, activities, today).filter((f) => f.code === LONG_RUN_SPIKE);
 }
 
 describe("historyRange", () => {
   it("is the 30 days before the plan starts", () => {
-    expect(historyRange(plan)).toEqual({ from: "2026-09-19", to: "2026-10-18" });
+    expect(historyRange(plan, BEFORE)).toEqual({ from: "2026-09-19", to: "2026-10-18" });
   });
 });
 
@@ -61,6 +64,62 @@ describe("checkPlan", () => {
   });
 });
 
+// Two weeks: a 14 km long run planned in the first, then 15 km in the second. Before the plan, a 14 km run.
+const twoWeeks: Plan = {
+  ...plan,
+  weeks: [
+    {
+      index: 1,
+      start: "2026-10-19",
+      cutback: false,
+      sessions: [
+        { date: "2026-10-20", kind: "run", type: "easy", distance_m: 7000 },
+        { date: "2026-10-24", kind: "run", type: "long", distance_m: 14000 },
+      ],
+    },
+    {
+      index: 2,
+      start: "2026-10-26",
+      cutback: false,
+      sessions: [
+        { date: "2026-10-27", kind: "run", type: "easy", distance_m: 7000 },
+        { date: "2026-10-31", kind: "run", type: "long", distance_m: 15000 },
+      ],
+    },
+  ],
+};
+
+describe("checkPlan with today", () => {
+  it("counts what was run, not what was planned, so a short week lowers the limit", () => {
+    // The 14 km long run was cut to 8 km. Before the plan, nothing in the 30 days.
+    const ran = [activity("2026-10-20", 7), activity("2026-10-24", 8)];
+    const found = spikes(twoWeeks, ran, "2026-10-26");
+    expect(found.map((f) => [f.day, f.severity])).toEqual([["2026-10-31", "error"]]);
+    expect(found[0].message).toContain("8.8 km limit");
+  });
+
+  it("passes when the runs done keep the limit up", () => {
+    const ran = [activity("2026-10-20", 7), activity("2026-10-24", 14)];
+    expect(spikes(twoWeeks, ran, "2026-10-26")).toEqual([]);
+  });
+
+  it("doesn't check long runs already past", () => {
+    // Without today, the first long run (14 km against nothing before the plan) would be flagged.
+    expect(spikes(twoWeeks, []).map((f) => f.day)).toContain("2026-10-24");
+    expect(spikes(twoWeeks, [activity("2026-10-24", 14)], "2026-10-26").map((f) => f.day)).not.toContain("2026-10-24");
+  });
+
+  it("counts runs still to come as planned", () => {
+    // Today is the first long run's day: it hasn't synced yet, so its planned 14 km sets the second's limit.
+    expect(spikes(twoWeeks, [activity("2026-10-17", 14)], "2026-10-24")).toEqual([]);
+  });
+
+  it("takes in everything run since the plan started", () => {
+    expect(historyRange(twoWeeks, "2026-10-26")).toEqual({ from: "2026-09-19", to: "2026-10-25" });
+    expect(historyRange(twoWeeks, "2026-10-01")).toEqual({ from: "2026-09-19", to: "2026-10-18" });
+  });
+});
+
 // data/plan.json with the two weeks Joey ran before it (Garmin, Oct 5-18). If a plan edit makes
 // an error here, the plan needs changing, not this test.
 describe("the real plan", () => {
@@ -70,10 +129,10 @@ describe("the real plan", () => {
   ];
 
   it("starts the day after this history", () => {
-    expect(historyRange(realPlan).to).toBe("2026-10-18");
+    expect(historyRange(realPlan, BEFORE).to).toBe("2026-10-18");
   });
 
   it("has no errors", () => {
-    expect(checkPlan(realPlan, before).filter((f) => f.severity === "error")).toEqual([]);
+    expect(checkPlan(realPlan, before, BEFORE).filter((f) => f.severity === "error")).toEqual([]);
   });
 });

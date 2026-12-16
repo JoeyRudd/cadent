@@ -100,7 +100,7 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
       {week ? (
         <>
           <Summary week={week} today={today} previous={previous} prefs={user.prefs} />
-          <PlanWarnings userId={user.id} week={week} />
+          <PlanWarnings userId={user.id} week={week} today={today} />
           <MovableDays action={moveRunTo}>
             {week.days.map((d) => (
               <li
@@ -139,8 +139,8 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
 }
 
 /** One line when the safety rules have something to say about this week's runs, opening Plan check. */
-function PlanWarnings({ userId, week }: { userId: string; week: Week }) {
-  const findings = planFindings(userId)?.filter((f) => week.start <= f.day && f.day <= week.end) ?? [];
+function PlanWarnings({ userId, week, today }: { userId: string; week: Week; today: string }) {
+  const findings = planFindings(userId, today)?.filter((f) => week.start <= f.day && f.day <= week.end) ?? [];
   if (findings.length === 0) return null;
   const errors = findings.some((f) => f.severity === "error");
   return (

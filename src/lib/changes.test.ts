@@ -102,24 +102,26 @@ describe("saveChange", () => {
   });
 });
 
+// A day before any plan.
+const BEFORE = "2000-01-01";
+
 describe("tryChange", () => {
-  // Against data/plan.json stored as the user's plan: its first run, checked from a day before it.
+  // Against data/plan.json stored as the user's plan: its first run, checked from a day BEFORE it.
   const file = path.join(dir, "try.db");
   savePlan(USER, shippedPlan, file);
-  const { plan } = changedPlan(USER, file)!;
+  const { plan } = changedPlan(USER, BEFORE, file)!;
   const first = plan.weeks.flatMap((w) => w.sessions).find((s) => s.kind === "run")!;
-  const before = "2000-01-01";
 
   it("saves an allowed change, which changedPlan then applies, and resets it", () => {
-    expect(tryChange(USER, first.date, 5500, before, first.date, file)).not.toHaveProperty("error");
+    expect(tryChange(USER, first.date, 5500, BEFORE, first.date, file)).not.toHaveProperty("error");
     expect(savedChanges(USER, file)).toEqual({ [first.date]: 5500 });
-    expect(runOn(changedPlan(USER, file)!.plan, first.date)).toMatchObject({ distance_m: 5500 });
-    tryChange(USER, first.date, undefined, before, first.date, file);
+    expect(runOn(changedPlan(USER, BEFORE, file)!.plan, first.date)).toMatchObject({ distance_m: 5500 });
+    tryChange(USER, first.date, undefined, BEFORE, first.date, file);
     expect(savedChanges(USER, file)).toEqual({});
   });
 
   it("saves nothing when the change is refused", () => {
-    expect(tryChange(USER, first.date, 500, before, first.date, file)).toHaveProperty("error");
+    expect(tryChange(USER, first.date, 500, BEFORE, first.date, file)).toHaveProperty("error");
     expect(savedChanges(USER, file)).toEqual({});
   });
 });
@@ -128,10 +130,10 @@ describe("changedPlan", () => {
   it("counts the lift days marked on the Week screen", () => {
     const file = path.join(dir, "lifts.db");
     savePlan(USER, shippedPlan, file);
-    const day = changedPlan(USER, file)!.plan.weeks[0].start;
+    const day = changedPlan(USER, BEFORE, file)!.plan.weeks[0].start;
     saveLiftDay(USER, day, null, "Full body", file);
     saveLiftDay(USER, addDays(day, 4), "Upper body", null, file);
-    const { plan } = changedPlan(USER, file)!;
+    const { plan } = changedPlan(USER, BEFORE, file)!;
     expect(sessionsOn(plan, day).filter((s) => s.kind === "lift")).toEqual([]);
     expect(sessionsOn(plan, addDays(day, 4))).toContainEqual({ date: addDays(day, 4), kind: "lift", name: "Upper body" });
   });

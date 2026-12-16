@@ -113,8 +113,8 @@ export function importCheckedPlan(userId: string, source: string, today: string,
   const parsed = parsePlan(source);
   if (!("plan" in parsed)) return parsed;
   const errors = (plan: Plan) => {
-    const { from, to } = historyRange(plan);
-    return checkPlan(plan, activitiesBetween(userId, from, to, file)).filter((f) => f.severity === "error" && f.day >= today);
+    const { from, to } = historyRange(plan, today);
+    return checkPlan(plan, activitiesBetween(userId, from, to, file), today).filter((f) => f.severity === "error" && f.day >= today);
   };
   const current = getPlan(userId, file);
   const before = new Set(current ? errors(current).map((f) => `${f.code} ${f.day}`) : []);
