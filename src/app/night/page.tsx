@@ -31,8 +31,8 @@ function NightPlaceholder() {
     <div aria-hidden="true" className="space-y-3">
       <div className="h-11" />
       <div className="h-20 rounded-card bg-surface" />
-      <div className="h-56 rounded-card bg-surface" />
-      <div className="h-80 rounded-card bg-surface" />
+      <div className="h-24" />
+      <div className="h-96" />
     </div>
   );
 }
@@ -101,7 +101,7 @@ async function Night() {
         <Banner {...verdict(readiness)} />
 
         {readiness && (
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-3 px-1">
             <Tile
               label="HRV"
               value={readiness.hrv_ms !== null ? String(readiness.hrv_ms) : undefined}
@@ -128,14 +128,14 @@ async function Night() {
         )}
 
         {nights.some((n) => n.hrv_ms !== null || n.sleep_s !== null || n.rhr !== null) && (
-          <section className="flex flex-col gap-5 rounded-card border border-line bg-surface p-4.5">
+          <section className="flex flex-col gap-5 pt-4">
             <div>
               <h2 className="font-semibold">Last {NIGHTS} nights</h2>
               <p className="text-sm text-muted">
-                {readiness ? "Last night is the larger teal dot on the right; the" : "The"} shaded band is your usual range, once there are three nights to go on.
+                {readiness ? "Last night is the larger teal dot on the right; the" : "The"} shaded band is your usual range, once there are three nights to go on. For HRV, the line is Garmin&apos;s 7-night average, the one its verdict uses.
               </p>
             </div>
-            <Trend label="HRV" unit="ms" nights={nights.map((n) => n.hrv_ms)} show={String} />
+            <Trend label="HRV" unit="ms" nights={nights.map((n) => n.hrv_ms)} average={nights.map((n) => n.hrv_week_ms)} show={String} />
             <Trend label="Sleep" unit="h" nights={nights.map((n) => n.sleep_s)} show={hoursMinutes} />
             <Trend label="Resting heart rate" unit="bpm" nights={nights.map((n) => n.rhr)} show={String} />
           </section>
@@ -155,7 +155,7 @@ function nightsBefore(userId: string, day: string): Wellness[] {
   }
 }
 
-// Drawing space; the SVG scales to the card's width. R leaves room for last night's dot at the edges.
+// Drawing space; the SVG scales to the page's width. R leaves room for last night's dot at the edges.
 const W = 280;
 const H = 48;
 const R = 4;
@@ -164,27 +164,33 @@ const R = 4;
  * One measure night by night as dots, oldest on the left, over a shaded band for the usual range. The scale
  * fits the nights and the band rather than starting at zero: a dot is read by its place against the band,
  * not by its height, so a 78 vs 90 ms night isn't drawn as four times the difference. Last night's dot is
- * larger and the accent; the rest are quieter but still 3:1 against the card. A missing night leaves a gap.
+ * larger and the accent; the rest are muted, which still reads on the page. A missing night leaves a gap.
+ * `average`, where given, is drawn as a line: Garmin's rolling 7-night HRV, which says more than any one
+ * night (Plews et al. 2012) and is what its verdict is based on.
  */
 function Trend({
   label,
   unit,
   nights,
+  average,
   show,
 }: {
   label: string;
   unit: string;
   nights: (number | null)[];
+  average?: (number | null)[];
   show: (value: number) => string;
 }) {
   const values = nights.filter((v): v is number => v !== null);
+  const averages = average?.filter((v): v is number => v !== null) ?? [];
   if (values.length === 0) return null;
   const [min, max] = [Math.min(...values), Math.max(...values)];
   const last = nights.at(-1);
+  const lastAverage = average?.at(-1);
   // The 7 nights before last night, the same window as the tiles' usual.
   const band = usualRange(nights.slice(-8, -1));
   // The drawing's domain: every night and the whole band.
-  const [lo, hi] = [Math.min(min, band?.lo ?? min), Math.max(max, band?.hi ?? max)];
+  const [lo, hi] = [Math.min(min, band?.lo ?? min, ...averages), Math.max(max, band?.hi ?? max, ...averages)];
   const x = (i: number) => R + (i * (W - 2 * R)) / (nights.length - 1);
   // Every night the same would otherwise divide by zero; they then sit mid-chart.
   const y = (v: number) => (hi === lo ? H / 2 : H - R - ((v - lo) / (hi - lo)) * (H - 2 * R));
@@ -202,19 +208,29 @@ function Trend({
         role="img"
         aria-label={`${label} over the last ${nights.length} nights: from ${range(min, max)} ${unit}${
           band ? `, usually ${range(band.lo, band.hi)}` : ""
-        }${last != null ? `, last night ${show(last)}` : ""}.`}
+        }${last != null ? `, last night ${show(last)}` : ""}${
+          lastAverage != null ? `, 7-night average ${show(lastAverage)}` : ""
+        }.`}
         viewBox={`0 0 ${W} ${H}`}
         className="w-full"
       >
         {band && (
           <rect x={0} y={y(band.hi)} width={W} height={Math.max(2, y(band.lo) - y(band.hi))} rx={3} className="fill-line" />
         )}
+        {average && averages.length > 0 && <path d={line(average, x, y)} className="fill-none stroke-accent" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />}
         {nights.map((v, i) => {
           if (v === null) return null;
           const isLast = i === nights.length - 1;
-          return <circle key={i} cx={x(i)} cy={y(v)} r={isLast ? R : 2.5} className={isLast ? "fill-accent" : "fill-quiet"} />;
+          return <circle key={i} cx={x(i)} cy={y(v)} r={isLast ? R : 2.5} className={isLast ? "fill-accent" : "fill-muted"} />;
         })}
       </svg>
     </figure>
   );
+}
+
+/** An SVG path through the values, lifting the pen over a missing night; a lone value after a gap draws as a dot. */
+function line(values: (number | null)[], x: (i: number) => number, y: (v: number) => number): string {
+  return values
+    .map((v, i) => (v === null ? "" : i > 0 && values[i - 1] !== null ? `L${x(i)} ${y(v)}` : `M${x(i)} ${y(v)} l0 0`))
+    .join(" ");
 }
