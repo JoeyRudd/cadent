@@ -7,6 +7,14 @@ this file records the rules they encode.
 
 - **The number is the hero.** One main figure per screen, large; details quieter beneath it.
 - **Calm by default.** Sage-tinted neutrals, generous spacing, few borders. Colour carries meaning only.
+- **One card per screen.** Only the hero sits in a card. Other sections stand on the page, grouped by
+  a heading and space; when everything is boxed the boxes stop meaning anything. Lists of rows
+  (days, settings) may share one surface.
+- **Results lead once they exist.** Before a run the plan is the big number; after, what was run is,
+  with the plan beneath it.
+- **Plain type.** Sentence case everywhere, no all-caps labels. Semibold for headings and the big
+  numbers, regular or medium for the rest; nothing bold. Status in coloured words, not pills, unless
+  it sits in a list where a pill scans faster.
 - **Friendly, not cute.** Rounded shapes and encouraging copy. No confetti or mascots.
 - **Honest and kind.** Off-plan is stated plainly and gently ("2 km short today, that's fine").
   Safety warnings are the one place the UI is firm.

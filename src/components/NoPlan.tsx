@@ -7,7 +7,7 @@ export function NoPlan() {
   return (
     <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4.5">
       <div>
-        <h1 className="text-xl font-bold">No plan yet</h1>
+        <h1 className="text-xl font-semibold">No plan yet</h1>
         <p className="mt-1 text-sm text-muted">
           Import your training plan in Settings. Cadent then shows today&apos;s run, your week against the plan, and a safety check.
         </p>

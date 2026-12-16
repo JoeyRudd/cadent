@@ -29,7 +29,7 @@ async function Form({ searchParams }: Pick<PageProps<"/signup">, "searchParams">
   if (!(await canSignUp())) {
     return (
       <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4.5">
-        <h1 className="text-xl font-bold">Sign-ups are closed</h1>
+        <h1 className="text-xl font-semibold">Sign-ups are closed</h1>
         <p className="text-sm text-muted">Ask whoever runs this Cadent to open them, or sign in if you already have an account.</p>
         <Link href="/login" className="text-sm font-semibold text-accent">
           Sign in instead

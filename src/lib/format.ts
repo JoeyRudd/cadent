@@ -72,13 +72,23 @@ export function distance(m: number, units: Units = "km"): string {
   return `${dist(m, units)} ${units}`;
 }
 
+/** Which of a run's amounts leads, as number and unit: "65" "min" by time (when it has one), "10.0" "km" by distance. */
+export function headline(
+  amounts: { distance_m: number; duration_s?: number },
+  prefs: Prefs = DEFAULT_PREFS,
+): { value: string; unit: string } {
+  if (prefs.measure === "time" && amounts.duration_s !== undefined) {
+    const [value, unit] = runTime(amounts.duration_s).split(" ");
+    return { value, unit };
+  }
+  return { value: dist(amounts.distance_m, prefs.units), unit: prefs.units };
+}
+
 /** A run's headline number and unit, and its backup: "65" "min" "~10.0 km" by time, "10.0" "km" "65 min" by distance. */
 export function target(run: Run, prefs: Prefs = DEFAULT_PREFS): { value: string; unit: string; backup?: string } {
-  if (prefs.measure === "time" && run.duration_s !== undefined) {
-    const [value, unit] = runTime(run.duration_s).split(" ");
-    return { value, unit, backup: `~${distance(run.distance_m, prefs.units)}` };
-  }
-  return { value: dist(run.distance_m, prefs.units), unit: prefs.units, backup: run.duration_s !== undefined ? runTime(run.duration_s) : undefined };
+  const byTime = prefs.measure === "time" && run.duration_s !== undefined;
+  const backup = byTime ? `~${distance(run.distance_m, prefs.units)}` : run.duration_s !== undefined ? runTime(run.duration_s) : undefined;
+  return { ...headline(run, prefs), backup };
 }
 
 /** A run's target on one line: "65 min" or "10.0 km". */

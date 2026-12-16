@@ -12,7 +12,7 @@ const BANNERS: Record<Tone, { box: string; title: string }> = {
 export function Banner({ tone, title, body }: { tone: Tone; title: string; body: string }) {
   return (
     <section className={`flex flex-col gap-1 rounded-card px-4 py-3.5 ${BANNERS[tone].box}`}>
-      <p className={`text-lg font-bold ${BANNERS[tone].title}`}>{title}</p>
+      <p className={`text-lg font-semibold ${BANNERS[tone].title}`}>{title}</p>
       <p className="text-sm leading-snug text-ink">{body}</p>
     </section>
   );
@@ -33,9 +33,9 @@ export function Tile({
   pill?: { label: string; onPlan: boolean } | false;
 }) {
   return (
-    <div className="flex flex-col gap-1 rounded-card border border-line bg-surface p-3.5">
+    <div className="flex flex-col gap-1 rounded-card bg-surface p-3.5">
       <p className="text-xs text-muted">{label}</p>
-      <p className="text-2xl font-bold">
+      <p className="text-2xl font-semibold">
         {value ?? "-"}
         {unit && value !== undefined && <span className="text-sm font-medium text-muted"> {unit}</span>}
       </p>

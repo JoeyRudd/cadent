@@ -12,7 +12,7 @@ export function Stat({
 }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <p className="text-xl font-bold sm:text-2xl">
+      <p className="text-xl font-semibold sm:text-2xl">
         {value ?? "–"}
         {unit && value !== null && <span className="whitespace-nowrap text-sm font-medium text-muted"> {unit}</span>}
       </p>

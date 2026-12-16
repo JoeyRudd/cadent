@@ -65,14 +65,14 @@ async function Today() {
     <>
       <header className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">{dayLabel(day)}</h1>
+          <h1 className="text-xl font-semibold">{dayLabel(day)}</h1>
           <p className="text-sm text-muted">{synced ? `Synced ${ago(synced, now)}` : "Not synced with Garmin yet"}</p>
         </div>
         <SyncButton />
       </header>
 
-      <div className="mt-4 space-y-4 md:grid md:grid-cols-2 md:items-start md:gap-4 md:space-y-0">
-        <div className="space-y-4">
+      <div className="mt-4 space-y-8 md:grid md:grid-cols-2 md:items-start md:gap-8 md:space-y-0">
+        <div className="space-y-6">
           <Hero
             plan={plan}
             day={day}
@@ -141,7 +141,7 @@ function Hero({
   if (run) {
     return (
       <RunCard run={run} zones={plan.zones} number={runNumber(plan, run)} lift={lift} lifted={lifted} done={done} prefs={prefs}>
-        {done && next && <UpNext run={next} prefs={prefs} className="bg-surface" />}
+        {done && next && <UpNext run={next} prefs={prefs} />}
       </RunCard>
     );
   }
@@ -149,8 +149,8 @@ function Hero({
   return (
     <section className="flex flex-col gap-4 rounded-card bg-surface p-5.5">
       <div className="flex flex-col gap-1">
-        <p className="text-sm font-semibold uppercase tracking-wider text-muted">Today</p>
-        <p className="text-4xl font-bold tracking-tight">{done ? "Bonus run" : lift ? "Strength day" : "Rest day"}</p>
+        <p className="text-sm font-medium text-muted">Today</p>
+        <p className="text-4xl font-semibold tracking-tight">{done ? "Bonus run" : lift ? "Strength day" : "Rest day"}</p>
         {done && (
           <p className="text-muted">
             {distance(done.actual_m, prefs.units)}, {timeAndPace(done.duration_s, done.pace_s_per_km, prefs.units)}
@@ -165,20 +165,20 @@ function Hero({
         )}
         {!lift && lifted && <p className="text-muted">Bonus lift done</p>}
       </div>
-      {next && <UpNext run={next} prefs={prefs} className="bg-accent-soft" />}
+      {next && <UpNext run={next} prefs={prefs} />}
     </section>
   );
 }
 
-/** The next run as a card that opens it; `className` sets a background that stands out from the card it's on. */
-function UpNext({ run, prefs, className }: { run: Run; prefs: Prefs; className: string }) {
+/** The next run as the last row of the card it's on, set off by a rule rather than a card of its own. */
+function UpNext({ run, prefs }: { run: Run; prefs: Prefs }) {
   return (
     <Link
       href={`/run/${run.date}`}
-      className={`flex min-h-14 items-center gap-3 rounded-button px-4 py-3 text-accent-ink active:opacity-80 ${FOCUS_RING} ${className}`}
+      className={`-mx-2 -mb-2 flex min-h-14 items-center gap-3 border-t border-line px-2 py-3 active:opacity-80 ${FOCUS_RING}`}
     >
       <span className="flex-1">
-        <span className="block text-xs font-semibold uppercase tracking-wider">Up next · {weekday(run.date)}</span>
+        <span className="block text-sm text-muted">Up next, {weekday(run.date)}</span>
         <span className="block font-semibold text-ink">
           {runTypeLabel(run.type)} {targetText(run, prefs)}
         </span>

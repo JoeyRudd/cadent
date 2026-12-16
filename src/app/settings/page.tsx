@@ -21,7 +21,7 @@ import { savePrefs, saveTimeZone } from "./actions";
 export default function Settings() {
   return (
     <main className="mx-auto max-w-md px-5 py-7">
-      <h1 className="text-2xl font-bold">Settings</h1>
+      <h1 className="text-2xl font-semibold">Settings</h1>
 
       <section className="mt-4 flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
         <div>
