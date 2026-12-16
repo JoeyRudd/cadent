@@ -59,6 +59,19 @@ export function Splits({ splits, target }: { splits: Split[]; target?: [number, 
   );
 }
 
+/** A small on-plan or off-plan word beside a figure: "On", "Slow", "High". */
+export function Pill({ label, onPlan }: { label: string; onPlan: boolean }) {
+  return (
+    <span
+      className={`ml-1.5 rounded-full px-1.5 text-xs font-semibold ${
+        onPlan ? "bg-on-plan-soft text-on-plan" : "bg-off-plan-soft text-off-plan"
+      }`}
+    >
+      {label}
+    </span>
+  );
+}
+
 const LAP_NAMES: Record<LapKind, string> = {
   "warm-up": "Warm-up",
   rep: "Rep",
@@ -99,13 +112,7 @@ export function Laps({ laps, kinds, target }: { laps: Lap[]; kinds?: LapKind[]; 
               <td className={`py-2 text-right ${quiet ? "" : "font-bold"}`}>
                 {lapPace !== undefined ? pace(lapPace) : "–"}
                 {kind === "rep" && target && (
-                  <span
-                    className={`ml-1.5 rounded-full px-1.5 text-xs font-semibold ${
-                      onPace ? "bg-on-plan-soft text-on-plan" : "bg-off-plan-soft text-off-plan"
-                    }`}
-                  >
-                    {onPace ? "On" : lapPace! < target[0] ? "Fast" : "Slow"}
-                  </span>
+                  <Pill label={onPace ? "On" : lapPace! < target[0] ? "Fast" : "Slow"} onPlan={!!onPace} />
                 )}
               </td>
               <td className="py-2 text-right">{lap.avg_hr ?? "–"}</td>
