@@ -83,7 +83,7 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
       {/* Always one line tall, so the weeks below don't move when you change week. */}
       <div className="flex h-11 items-center justify-center gap-3">
         {start === thisWeek ? (
-          <span className="rounded-full bg-accent-soft px-3 py-0.5 text-sm font-medium text-accent-ink">This week</span>
+          <span className="text-sm font-medium text-accent">This week</span>
         ) : (
           <>
             <span className="text-sm text-muted">{weeksAway(start, thisWeek)}</span>
@@ -166,9 +166,9 @@ function Summary({ week, today, previous, prefs }: { week: Week; today: string; 
   const lifts = week.lifts_planned > 0 ? `${week.lifts_done} of ${week.lifts_planned}` : null;
 
   return (
-    <section className="mt-4 flex flex-col gap-3.5 rounded-card bg-surface p-6">
+    <section className="mt-2 flex flex-col gap-3.5 pb-2">
       <div>
-        <p className="text-4xl font-bold">
+        <p className="text-4xl font-semibold tracking-tight">
           {future ? (
             <>
               {totals.planned} <span className="text-xl font-medium text-muted">{totals.unit} planned</span>

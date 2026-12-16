@@ -2,6 +2,8 @@
 export const FOCUS_RING =
   "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 export const ROW_LINK = `hover:bg-bg active:bg-bg ${FOCUS_RING}`;
+// The same for a link that sits straight on the page rather than on a surface.
+export const OPEN_LINK = `hover:bg-surface active:bg-surface ${FOCUS_RING}`;
 
 // The round 44px icon button in page headers (Settings, Back, Sync), for a <Link> or a <button>.
 export const ICON_BUTTON =

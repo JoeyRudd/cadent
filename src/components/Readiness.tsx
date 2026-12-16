@@ -1,17 +1,17 @@
 import Link from "next/link";
 
 import { Chevron } from "@/components/Chevron";
-import { ROW_LINK } from "@/components/iconButton";
+import { OPEN_LINK } from "@/components/iconButton";
 import { Stat } from "@/components/Stat";
 import { hoursMinutes } from "@/lib/format";
 import type { HrvStatus, Readiness as ReadinessData } from "@/lib/wellness";
 
 // Garmin's HRV status, said plainly. Only balanced is a clear go; the rest are gentle, not warnings.
-export const BADGES: Record<HrvStatus, { label: string; className: string }> = {
-  BALANCED: { label: "Good to go", className: "bg-on-plan-soft text-on-plan" },
-  UNBALANCED: { label: "HRV unbalanced", className: "bg-off-plan-soft text-off-plan" },
-  LOW: { label: "HRV low", className: "bg-off-plan-soft text-off-plan" },
-  POOR: { label: "HRV poor", className: "bg-off-plan-soft text-off-plan" },
+export const BADGES: Record<HrvStatus, { label: string; good: boolean }> = {
+  BALANCED: { label: "Good to go", good: true },
+  UNBALANCED: { label: "HRV unbalanced", good: false },
+  LOW: { label: "HRV low", good: false },
+  POOR: { label: "HRV poor", good: false },
 };
 
 // Last night from Garmin at a glance: the HRV verdict, then HRV, sleep and resting heart rate side by
@@ -23,11 +23,11 @@ export function Readiness({ readiness }: { readiness: ReadinessData }) {
   return (
     <Link
       href="/night"
-      className={`flex flex-col gap-3 rounded-card border border-line bg-surface p-4.5 ${ROW_LINK}`}
+      className={`-mx-3 flex flex-col gap-3 rounded-card p-3 ${OPEN_LINK}`}
     >
       <div className="flex items-center gap-2">
         <h2 className="flex-1 font-semibold">Last night</h2>
-        {badge && <p className={`rounded-full px-2.5 py-1 text-sm font-semibold ${badge.className}`}>{badge.label}</p>}
+        {badge && <p className={`text-sm font-medium ${badge.good ? "text-on-plan" : "text-off-plan"}`}>{badge.label}</p>}
         <Chevron />
       </div>
       <div className="grid grid-cols-3 gap-2">

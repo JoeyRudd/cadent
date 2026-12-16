@@ -28,7 +28,7 @@ export function AuthForm({
   return (
     <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4.5">
       <div>
-        <h1 className="text-xl font-bold">{signup ? "Create your account" : "Sign in to Cadent"}</h1>
+        <h1 className="text-xl font-semibold">{signup ? "Create your account" : "Sign in to Cadent"}</h1>
         <p className="mt-1 text-sm text-muted">
           {signup ? "Your plan, runs and Garmin connection stay yours." : "Your plan, runs and check-ins."}
         </p>

@@ -37,7 +37,7 @@ export function MoveRun({
 
       {weeks.map((week) => (
         <fieldset key={week.start} className="flex flex-col gap-1.5">
-          <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+          <legend className="mb-1.5 text-sm font-medium text-muted">
             {shortDate(week.start)} to {shortDate(week.days[6].date)}
           </legend>
           <div className="grid grid-cols-7 gap-1.5">

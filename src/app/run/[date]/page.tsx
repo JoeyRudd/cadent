@@ -136,7 +136,7 @@ async function Detail({
           <Arrow />
         </BackLink>
         <div>
-          <h1 className="text-xl font-bold">{run ? runTypeLabel(run.type) : "Run"}</h1>
+          <h1 className="text-xl font-semibold">{run ? runTypeLabel(run.type) : "Run"}</h1>
           <p className="text-sm text-muted">{shortDayLabel(date)}</p>
         </div>
       </header>
@@ -300,7 +300,7 @@ function RunData({
 
   return (
     <section aria-labelledby="watch" className="rounded-card border border-line bg-surface p-4">
-      <h2 id="watch" className="text-lg font-bold">
+      <h2 id="watch" className="text-lg font-semibold">
         From your watch
       </h2>
       <p className="mt-1 text-sm text-muted">

@@ -8,9 +8,13 @@ import {
   changedNote,
   distance,
   extraLabel,
+  headline,
+  paceIn,
   paceTarget,
+  perUnit,
   runTypeLabel,
   target,
+  targetText,
   timeAndPace,
   zoneLabel,
   type Prefs,
@@ -42,45 +46,39 @@ export function RunCard({
   children?: ReactNode;
 }) {
   const range = run.zone ? zones[run.zone] : undefined;
-  const pills = [
-    run.zone && `${zoneLabel(run.zone)}${range ? ` · ${range[0]}-${range[1]} bpm` : ""}`,
-    run.pace_s_per_km !== undefined && paceTarget(run.pace_s_per_km, prefs.units),
-    ...(run.extras ?? []).map((extra) => `+ ${extraLabel(extra)}`),
-  ].filter((pill): pill is string => !!pill);
-  const { value, unit, backup } = target(run, prefs);
+  // The targets to hold to, until the run is done.
+  const pills = done
+    ? []
+    : [
+        run.zone && `${zoneLabel(run.zone)}${range ? ` · ${range[0]}-${range[1]} bpm` : ""}`,
+        run.pace_s_per_km !== undefined && paceTarget(run.pace_s_per_km, prefs.units),
+        ...(run.extras ?? []).map((extra) => `+ ${extraLabel(extra)}`),
+      ].filter((pill): pill is string => !!pill);
+  // Once run, what was done leads and the plan steps back to the line beneath.
+  const { value, unit, backup } = done ? doneFigure(run, done, prefs) : target(run, prefs);
   const changed = changedNote(run, prefs.units);
 
   return (
     <section className="flex flex-col gap-3.5 rounded-card bg-accent-soft p-5.5 text-accent-ink">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold uppercase tracking-wider">Today · {runTypeLabel(run.type)}</p>
-        {number && <p className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold">{number}</p>}
-      </div>
+      <p className="text-sm font-medium">
+        Today · {runTypeLabel(run.type)}
+        {number && <span className="font-normal"> · {number}</span>}
+      </p>
 
       <div className="text-ink">
         <p className="flex items-baseline gap-2">
-          <span className="text-7xl font-bold leading-none tracking-tight">{value}</span>
-          <span className="text-2xl font-semibold">{unit}</span>
+          <span className="text-7xl font-semibold leading-none tracking-tighter">{value}</span>
+          <span className="text-2xl font-medium">{unit}</span>
         </p>
         {backup && <p className="mt-1 text-accent-ink">{backup}</p>}
       </div>
       {changed && <p className="-mt-1.5 text-sm">{changed}</p>}
 
-      {pills.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {pills.map((pill, i) => (
-            <li key={i} className="rounded-full bg-surface px-2.5 py-1.5 text-sm text-ink">
-              {pill}
-            </li>
-          ))}
-        </ul>
-      )}
+      {pills.length > 0 && <p className="text-sm text-ink">{pills.join(" · ")}</p>}
 
       {done && (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ink">
-          <span className="font-semibold">
-            Done: {distance(done.actual_m, prefs.units)}, {timeAndPace(done.duration_s, done.pace_s_per_km, prefs.units)}
-          </span>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
+          {doneDetail(run, done, prefs)}
           <StatusPill status={done.status} />
         </p>
       )}
@@ -120,4 +118,19 @@ export function RunCard({
       {children}
     </section>
   );
+}
+
+type Done = { actual_m: number; duration_s: number; pace_s_per_km: number | null };
+
+/** What was run, in the same measure as the plan's headline, with the plan as its backup: "46" "min" "of 70 min planned". */
+function doneFigure(run: Run, done: Done, prefs: Prefs) {
+  const amounts = { distance_m: done.actual_m, duration_s: run.duration_s === undefined ? undefined : done.duration_s };
+  return { ...headline(amounts, prefs), backup: `of ${targetText(run, prefs)} planned` };
+}
+
+/** The rest of a finished run, leaving out the figure the headline shows: "7.0 km · 6:35 /km" or "46:21 · 6:35 /km". */
+function doneDetail(run: Run, done: Done, prefs: Prefs): string {
+  if (prefs.measure !== "time" || run.duration_s === undefined) return timeAndPace(done.duration_s, done.pace_s_per_km, prefs.units);
+  const pace = done.pace_s_per_km === null ? "" : ` · ${paceIn(done.pace_s_per_km, prefs.units)} ${perUnit(prefs.units)}`;
+  return `${distance(done.actual_m, prefs.units)}${pace}`;
 }

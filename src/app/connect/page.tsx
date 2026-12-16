@@ -42,7 +42,7 @@ async function Approval({ searchParams }: Pick<PageProps<"/connect">, "searchPar
   return (
     <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4.5">
       <div>
-        <h1 className="text-xl font-bold">Connect Claude</h1>
+        <h1 className="text-xl font-semibold">Connect Claude</h1>
         <p className="mt-1 text-sm text-muted">
           Claude will use your own Claude plan to read your training plan, runs and sleep, and to move runs or change
           their distance. The plan&apos;s safety rules still apply to every change.

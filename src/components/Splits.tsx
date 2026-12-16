@@ -109,7 +109,7 @@ export function Laps({ laps, kinds, target }: { laps: Lap[]; kinds?: LapKind[]; 
               </th>
               <td className="py-2 text-right">{km(lap.distance_m)}</td>
               <td className="py-2 text-right">{clock(lap.duration_s)}</td>
-              <td className={`py-2 text-right ${quiet ? "" : "font-bold"}`}>
+              <td className={`py-2 text-right ${quiet ? "" : "font-semibold"}`}>
                 {lapPace !== undefined ? pace(lapPace) : "–"}
                 {kind === "rep" && target && (
                   <Pill label={onPace ? "On" : lapPace! < target[0] ? "Fast" : "Slow"} onPlan={!!onPace} />

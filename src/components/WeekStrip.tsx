@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { Chevron } from "@/components/Chevron";
-import { ROW_LINK } from "@/components/iconButton";
+import { OPEN_LINK } from "@/components/iconButton";
 import { dist, weekProgress, weekTotals, weekday, type Prefs } from "@/lib/format";
 import type { DayStatus, Week, WeekDay } from "@/lib/week";
 
@@ -13,16 +13,17 @@ const CIRCLES: Record<DayStatus, string> = {
   extra: "bg-off-plan-soft text-off-plan",
   missed: "border border-dashed border-line text-muted",
   rest: "border border-dashed border-line text-muted",
-  upcoming: "border border-line bg-surface text-ink",
+  upcoming: "border border-muted text-ink",
 };
 
 /** What goes inside a day's circle: what's planned, what was run (minutes or distance), or a mark. */
 function circleText(day: WeekDay, prefs: Prefs): string {
   if (day.status === "rest") return day.lifts.length > 0 ? "Lift" : "Off";
   if (day.status === "missed") return "-";
-  const upcoming = day.status === "upcoming";
-  if (prefs.measure === "time") return String(Math.round((upcoming ? day.planned_s : day.duration_s) / 60));
-  return dist(upcoming ? day.planned_m : day.actual_m, prefs.units);
+  // What was run once anything was (today stays "upcoming" until it ends), otherwise what's planned.
+  const ran = day.recorded > 0;
+  if (prefs.measure === "time") return String(Math.round((ran ? day.duration_s : day.planned_s) / 60));
+  return dist(ran ? day.actual_m : day.planned_m, prefs.units);
 }
 
 /** How far along the week is (weekTotals' percent), by time or by distance. */
@@ -47,12 +48,12 @@ export function WeekStrip({ week, today, prefs }: { week: Week; today: string; p
   const totals = weekTotals(week, prefs);
 
   return (
-    <section className="flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
+    <section className="flex flex-col gap-3.5">
       <div className="flex items-center justify-between">
         <h2 className="font-semibold">This week</h2>
         <Link
           href="/week"
-          className={`-my-2 -mr-2 flex min-h-11 items-center gap-1 rounded-button px-2 text-sm font-medium text-accent ${ROW_LINK}`}
+          className={`-my-2 -mr-2 flex min-h-11 items-center gap-1 rounded-button px-2 text-sm font-medium text-accent ${OPEN_LINK}`}
         >
           Week {week.index}
           <Chevron />
@@ -61,7 +62,7 @@ export function WeekStrip({ week, today, prefs }: { week: Week; today: string; p
 
       <div>
         <p className="flex items-baseline gap-1.5">
-          <span className="text-4xl font-bold">{totals.done}</span>
+          <span className="text-4xl font-semibold tracking-tight">{totals.done}</span>
           <span className="text-muted">
             of {totals.planned} {totals.unit}
           </span>
@@ -104,7 +105,7 @@ export function WeekStrip({ week, today, prefs }: { week: Week; today: string; p
           return (
             <li key={day.date}>
               {day.runs.length > 0 || day.recorded > 0 ? (
-                <Link href={`/run/${day.date}`} className={`${column} rounded-button ${ROW_LINK}`}>
+                <Link href={`/run/${day.date}`} className={`${column} rounded-button ${OPEN_LINK}`}>
                   {circle}
                 </Link>
               ) : (

@@ -51,7 +51,7 @@ export function WeekDayRow({ day, isToday, prefs }: { day: WeekDay; isToday: boo
   const content = (
     <>
       <div className="w-10 text-center">
-        <p className={`text-xs font-medium uppercase ${quiet}`}>{weekday(day.date)}</p>
+        <p className={`text-xs font-medium ${quiet}`}>{weekday(day.date)}</p>
         <p className="text-lg font-semibold">
           {dayOfMonth(day.date)}
           {isToday && <span className="sr-only"> (today)</span>}
