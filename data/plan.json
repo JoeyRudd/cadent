@@ -705,9 +705,9 @@
           "date": "2026-12-15",
           "kind": "run",
           "type": "easy",
-          "distance_m": 9000,
+          "distance_m": 8000,
           "zone": "z2",
-          "duration_s": 3600
+          "duration_s": 3300
         },
         {
           "date": "2026-12-16",
@@ -752,9 +752,9 @@
           "date": "2026-12-17",
           "kind": "run",
           "type": "easy",
-          "distance_m": 8000,
+          "distance_m": 9000,
           "zone": "z2",
-          "duration_s": 3300,
+          "duration_s": 3600,
           "extras": [
             {
               "type": "strides",
