@@ -203,7 +203,14 @@ def test_missing_details_takes_the_newest_runs_first_and_the_rest_next_time():
 
 
 def test_to_wellness_row_maps_garmin_fields():
-    hrv = {"hrvSummary": {"lastNightAvg": 57.6, "weeklyAvg": 55.2, "status": "BALANCED"}}
+    hrv = {
+        "hrvSummary": {
+            "lastNightAvg": 57.6,
+            "weeklyAvg": 55.2,
+            "status": "BALANCED",
+            "baseline": {"lowUpper": 45, "balancedLow": 49.6, "balancedUpper": 63.2},
+        }
+    }
     sleep = {"dailySleepDTO": {"sleepTimeSeconds": 26400}}
     stats = {"restingHeartRate": 52}
     assert to_wellness_row("2026-10-29", hrv, sleep, stats) == {
@@ -213,6 +220,8 @@ def test_to_wellness_row_maps_garmin_fields():
         "hrv_status": "BALANCED",
         "sleep_s": 26400,
         "rhr": 52,
+        "hrv_low_ms": 50,
+        "hrv_high_ms": 63,
     }
 
 
@@ -225,6 +234,8 @@ def test_to_wellness_row_allows_a_night_without_data():
         "hrv_status": None,
         "sleep_s": None,
         "rhr": None,
+        "hrv_low_ms": None,
+        "hrv_high_ms": None,
     }
 
 
@@ -238,6 +249,17 @@ def test_save_wellness_upserts_by_date_and_keeps_values_a_resync_lacks():
     assert conn.execute("SELECT date, sleep_s, rhr FROM wellness").fetchall() == [
         ("2026-10-29", 26400, 52)
     ]
+
+
+def test_save_wellness_adds_the_baseline_columns_to_an_older_table():
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        "CREATE TABLE wellness (user_id TEXT NOT NULL, date TEXT NOT NULL, hrv_ms INTEGER, hrv_week_ms INTEGER,"
+        " hrv_status TEXT, sleep_s INTEGER, rhr INTEGER, PRIMARY KEY (user_id, date))"
+    )
+    hrv = {"hrvSummary": {"baseline": {"balancedLow": 50, "balancedUpper": 63}}}
+    save_wellness(conn, "u1", [to_wellness_row("2026-10-29", hrv, {}, {})])
+    assert conn.execute("SELECT hrv_low_ms, hrv_high_ms FROM wellness").fetchall() == [(50, 63)]
 
 
 def test_fetch_wellness_covers_today_and_the_days_before():

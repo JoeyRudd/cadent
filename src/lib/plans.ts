@@ -7,6 +7,7 @@ import { checkPlan, historyRange } from "./check";
 import { runOn, shippedPlan, type Plan } from "./plan";
 import { parsePlan, type PlanResult } from "./planfile";
 import { TABLES } from "./scope";
+import { countedFrom, lastSynced } from "./sync";
 
 /** What a tool or page says to someone who hasn't imported a plan yet. */
 export const NO_PLAN = "There's no plan yet. Import one in Cadent's Settings.";
@@ -112,9 +113,10 @@ export function importPlan(userId: string, source: string, file = dbPath()): Pla
 export function importCheckedPlan(userId: string, source: string, today: string, file = dbPath()): PlanResult {
   const parsed = parsePlan(source);
   if (!("plan" in parsed)) return parsed;
+  const counted = countedFrom(lastSynced(userId, file), today);
   const errors = (plan: Plan) => {
-    const { from, to } = historyRange(plan, today);
-    return checkPlan(plan, activitiesBetween(userId, from, to, file), today).filter((f) => f.severity === "error" && f.day >= today);
+    const { from, to } = historyRange(plan, counted);
+    return checkPlan(plan, activitiesBetween(userId, from, to, file), today, counted).filter((f) => f.severity === "error" && f.day >= today);
   };
   const current = getPlan(userId, file);
   const before = new Set(current ? errors(current).map((f) => `${f.code} ${f.day}`) : []);

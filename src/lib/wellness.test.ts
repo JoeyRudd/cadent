@@ -8,7 +8,7 @@ import { TABLES } from "./scope";
 import { readinessOn, usualRange, wellnessBetween, type Wellness } from "./wellness";
 
 function night(date: string, overrides: Partial<Wellness> = {}): Wellness {
-  return { date, hrv_ms: 58, hrv_week_ms: 55, hrv_status: "BALANCED", sleep_s: 26400, rhr: 52, ...overrides };
+  return { date, hrv_ms: 58, hrv_week_ms: 55, hrv_status: "BALANCED", sleep_s: 26400, rhr: 52, hrv_low_ms: null, hrv_high_ms: null, ...overrides };
 }
 
 describe("readinessOn", () => {
@@ -69,14 +69,27 @@ describe("wellnessBetween", () => {
     const file = path.join(dir, "cadent.db");
     const db = new DatabaseSync(file);
     db.exec(TABLES.wellness);
-    const insert = db.prepare("INSERT INTO wellness VALUES (?, ?, ?, ?, ?, ?, ?)");
-    insert.run("user-a", "2026-10-21", 50, 52, "BALANCED", 25000, 55);
-    insert.run("user-a", "2026-10-29", 58, 55, "BALANCED", 26400, null);
-    insert.run("user-b", "2026-10-29", 99, 99, "LOW", 100, 99);
+    const insert = db.prepare("INSERT INTO wellness VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    insert.run("user-a", "2026-10-21", 50, 52, "BALANCED", 25000, 55, null, null);
+    insert.run("user-a", "2026-10-29", 58, 55, "BALANCED", 26400, null, 50, 63);
+    insert.run("user-b", "2026-10-29", 99, 99, "LOW", 100, 99, null, null);
     db.close();
 
     expect(wellnessBetween("user-a", "2026-10-22", "2026-10-29", file).map((w) => ({ ...w }))).toEqual([
-      night("2026-10-29", { rhr: null }),
+      night("2026-10-29", { rhr: null, hrv_low_ms: 50, hrv_high_ms: 63 }),
     ]);
+  });
+
+  it("adds Garmin's baseline columns to a table from before them, read as null", () => {
+    const file = path.join(dir, "older.db");
+    const db = new DatabaseSync(file);
+    db.exec(
+      "CREATE TABLE wellness (user_id TEXT NOT NULL, date TEXT NOT NULL, hrv_ms INTEGER, hrv_week_ms INTEGER, " +
+        "hrv_status TEXT, sleep_s INTEGER, rhr INTEGER, PRIMARY KEY (user_id, date))",
+    );
+    db.prepare("INSERT INTO wellness VALUES (?, ?, ?, ?, ?, ?, ?)").run("user-a", "2026-10-29", 58, 55, "BALANCED", 26400, 52);
+    db.close();
+
+    expect(wellnessBetween("user-a", "2026-10-29", "2026-10-29", file)).toEqual([night("2026-10-29")]);
   });
 });

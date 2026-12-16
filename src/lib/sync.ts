@@ -18,6 +18,16 @@ export const SCRIPT = ["run", "--no-dev", "--project", "sync", "python", "sync/c
 // any gap since the last stored activity, so a week without syncs still comes in.
 const args = (userId: string) => [...SCRIPT, "--days", "1", "--wellness-days", "1", "--user", userId];
 
+/**
+ * The first day the safety rules count as planned rather than as run: today, or the day the last sync
+ * finished if that's earlier, since runs after it aren't in yet. Before the first sync, every day counts as
+ * planned. The sync's day is in UTC, which can make it a day early: the plan then stands in for that day.
+ */
+export function countedFrom(synced: string | undefined, today: string): string {
+  const day = synced?.slice(0, 10) ?? "";
+  return day < today ? day : today;
+}
+
 /** When the user's last sync finished (ISO time), or undefined before the first. */
 export function lastSynced(userId: string, file = dbPath()): string | undefined {
   return readTable(

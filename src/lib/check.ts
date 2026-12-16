@@ -16,8 +16,12 @@ export function historyRange(plan: Plan, today: string): { from: string; to: str
   return { from: addDays(start, -WINDOW_DAYS), to: addDays(today > start ? today : start, -1) };
 }
 
-/** Findings for the whole plan. `activities` may be any Garmin activities; only runs in historyRange count. */
-export function checkPlan(plan: Plan, activities: Activity[], today: string): Finding[] {
-  const { from, to } = historyRange(plan, today);
-  return validate(allSessions(plan), activities.filter((a) => isRun(a) && a.date >= from && a.date <= to), today);
+/**
+ * Findings for the whole plan. `activities` may be any Garmin activities; only runs in historyRange count.
+ * `from`, the first day not yet synced (countedFrom in sync.ts), ends the history if it's before today.
+ */
+export function checkPlan(plan: Plan, activities: Activity[], today: string, from = today): Finding[] {
+  const range = historyRange(plan, from);
+  const ran = activities.filter((a) => isRun(a) && a.date >= range.from && a.date <= range.to);
+  return validate(allSessions(plan), ran, today, from);
 }

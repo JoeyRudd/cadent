@@ -12,7 +12,6 @@ import { ago, dayLabel, shortDate } from "@/lib/format";
 import { localDate } from "@/lib/plan";
 import { type Finding, WHY } from "@/lib/rules";
 import { verifySession } from "@/lib/session";
-import { lastSynced } from "@/lib/sync";
 import { addDays } from "@/lib/week";
 
 export const metadata: Metadata = { title: "Plan check · Cadent" };
@@ -52,7 +51,7 @@ async function Findings({ searchParams }: { searchParams: Promise<Record<string,
   const current = changedPlan(user.id, today);
   if (!current) return <NoPlan />;
   const { plan, history } = current;
-  const findings = checkPlan(plan, history, today);
+  const findings = checkPlan(plan, history, today, current.from);
   const weeks = plan.weeks
     .map((week) => {
       const days = new Set(week.sessions.map((s) => s.date));
@@ -77,7 +76,7 @@ async function Findings({ searchParams }: { searchParams: Promise<Record<string,
       </header>
 
       <div className="mt-6 space-y-4">
-        <Summary findings={findings} synced={lastSynced(user.id)} />
+        <Summary findings={findings} synced={current.synced} />
         {weeks.map((week) => (
           <Week key={week.index} week={week} />
         ))}
@@ -101,7 +100,7 @@ function Summary({ findings, synced }: { findings: Finding[]; synced?: string })
           : "Checked against the safety rules. Errors need a change to the plan."}
       </p>
       <p className="mt-2 text-sm text-muted">
-        {synced ? `Counts your runs up to the last Garmin sync, ${ago(synced, new Date())}.` : "Not synced with Garmin yet, so only the plan counts."}
+        {synced ? `Counts your runs up to the last Garmin sync, ${ago(synced, new Date())}, then the plan.` : "Not synced with Garmin yet, so only the plan counts."}
       </p>
     </section>
   );

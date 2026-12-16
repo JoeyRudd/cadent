@@ -15,7 +15,7 @@ export type Finding = {
 /** A completed run: all the history the rules need, so a Garmin activity fits as it is. */
 type Ran = Pick<Run, "date" | "distance_m">;
 
-type Rule = (plan: Session[], history: Ran[], today?: string) => Finding[];
+type Rule = (plan: Session[], history: Ran[], today?: string, from?: string) => Finding[];
 
 export const LONG_RUN_SPIKE = "LONG_RUN_SPIKE";
 export const MAX_RATIO = 1.1;
@@ -71,13 +71,14 @@ const runsOf = (sessions: Session[]) => sessions.filter((s): s is Run => s.kind 
 /**
  * LONG_RUN_SPIKE: a long run may be at most 110% of the longest run in the previous 30 days. Given `today`,
  * days before it count what was run (`history`), not what was planned, so a short week lowers the limit;
- * runs from today on count as planned, and long runs already past aren't checked.
+ * runs from today on count as planned, and long runs already past aren't checked. `from`, if earlier than
+ * today, is where `history` stops: planned runs count from it, since Garmin hasn't synced the days after.
  */
-function longRunSpike(plan: Session[], history: Ran[], today?: string): Finding[] {
-  const runs = runsOf(plan).filter((r) => today === undefined || r.date >= today);
+function longRunSpike(plan: Session[], history: Ran[], today?: string, from = today): Finding[] {
+  const runs = runsOf(plan).filter((r) => from === undefined || r.date >= from);
   const everyRun = [...history, ...runs];
   return runs
-    .filter((r) => r.type === "long")
+    .filter((r) => r.type === "long" && (today === undefined || r.date >= today))
     .flatMap((longRun): Finding[] => {
       const baseline = everyRun
         .filter((r) => {
@@ -155,8 +156,8 @@ const RULES: Rule[] = [longRunSpike, minRun, restDay, longAfterFullBody];
  * Run every rule over a plan's sessions, given completed runs before it (or, with `today`, before today).
  * Findings sorted by day, then code.
  */
-export function validate(plan: Session[], history: Ran[], today?: string): Finding[] {
-  const findings = RULES.flatMap((rule) => rule(plan, history, today));
+export function validate(plan: Session[], history: Ran[], today?: string, from = today): Finding[] {
+  const findings = RULES.flatMap((rule) => rule(plan, history, today, from));
   return findings.sort((a, b) => compare(a.day, b.day) || compare(a.code, b.code));
 }
 

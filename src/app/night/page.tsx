@@ -77,11 +77,14 @@ async function Night() {
   const readiness = readinessOn(rows, day);
   const nights = Array.from({ length: NIGHTS }, (_, i) => {
     const date = addDays(day, i - NIGHTS + 1);
-    return rows.find((r) => r.date === date) ?? { date, hrv_ms: null, hrv_week_ms: null, hrv_status: null, sleep_s: null, rhr: null };
+    return rows.find((r) => r.date === date) ?? { date, hrv_ms: null, hrv_week_ms: null, hrv_status: null, sleep_s: null, rhr: null, hrv_low_ms: null, hrv_high_ms: null };
   });
   const sleepDiff =
     readiness?.sleep_s != null && readiness.usual_sleep_s != null ? Math.round((readiness.sleep_s - readiness.usual_sleep_s) / 60) : undefined;
   const rhrDiff = readiness?.rhr != null && readiness.usual_rhr != null ? readiness.rhr - readiness.usual_rhr : undefined;
+  // Garmin's balanced range as of the latest night that has one.
+  const baselineNight = nights.findLast((n) => n.hrv_low_ms !== null && n.hrv_high_ms !== null);
+  const balanced = baselineNight && { lo: baselineNight.hrv_low_ms!, hi: baselineNight.hrv_high_ms! };
 
   return (
     <>
@@ -132,10 +135,17 @@ async function Night() {
             <div>
               <h2 className="font-semibold">Last {NIGHTS} nights</h2>
               <p className="text-sm text-muted">
-                {readiness ? "Last night is the larger teal dot on the right; the" : "The"} shaded band is your usual range, once there are three nights to go on. For HRV, the line is Garmin&apos;s 7-night average, the one its verdict uses.
+                {readiness ? "Last night is the larger teal dot on the right; the" : "The"} shaded band is your usual range, once there are three nights to go on. For HRV, the line is Garmin&apos;s 7-night average{balanced ? " and the band its balanced range: inside it, Garmin says balanced." : ", the one its verdict uses."}
               </p>
             </div>
-            <Trend label="HRV" unit="ms" nights={nights.map((n) => n.hrv_ms)} average={nights.map((n) => n.hrv_week_ms)} show={String} />
+            <Trend
+              label="HRV"
+              unit="ms"
+              nights={nights.map((n) => n.hrv_ms)}
+              average={nights.map((n) => n.hrv_week_ms)}
+              balanced={balanced}
+              show={String}
+            />
             <Trend label="Sleep" unit="h" nights={nights.map((n) => n.sleep_s)} show={hoursMinutes} />
             <Trend label="Resting heart rate" unit="bpm" nights={nights.map((n) => n.rhr)} show={String} />
           </section>
@@ -166,19 +176,22 @@ const R = 4;
  * not by its height, so a 78 vs 90 ms night isn't drawn as four times the difference. Last night's dot is
  * larger and the accent; the rest are muted, which still reads on the page. A missing night leaves a gap.
  * `average`, where given, is drawn as a line: Garmin's rolling 7-night HRV, which says more than any one
- * night (Plews et al. 2012) and is what its verdict is based on.
+ * night (Plews et al. 2012) and is what its verdict is based on. `balanced`, where Garmin has one, is its own
+ * range for that average and replaces the usual range as the band, so the chart agrees with Garmin's verdict.
  */
 function Trend({
   label,
   unit,
   nights,
   average,
+  balanced,
   show,
 }: {
   label: string;
   unit: string;
   nights: (number | null)[];
   average?: (number | null)[];
+  balanced?: { lo: number; hi: number };
   show: (value: number) => string;
 }) {
   const values = nights.filter((v): v is number => v !== null);
@@ -187,8 +200,9 @@ function Trend({
   const [min, max] = [Math.min(...values), Math.max(...values)];
   const last = nights.at(-1);
   const lastAverage = average?.at(-1);
-  // The 7 nights before last night, the same window as the tiles' usual.
-  const band = usualRange(nights.slice(-8, -1));
+  // Garmin's balanced range, or the 7 nights before last night, the same window as the tiles' usual.
+  const band = balanced ?? usualRange(nights.slice(-8, -1));
+  const word = balanced ? "balanced" : "usual";
   // The drawing's domain: every night and the whole band.
   const [lo, hi] = [Math.min(min, band?.lo ?? min, ...averages), Math.max(max, band?.hi ?? max, ...averages)];
   const x = (i: number) => R + (i * (W - 2 * R)) / (nights.length - 1);
@@ -201,13 +215,13 @@ function Trend({
       <figcaption className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-medium">{label}</span>
         <span className="text-sm text-muted">
-          {band ? `usual ${range(band.lo, band.hi)}` : range(min, max)} {unit}
+          {band ? `${word} ${range(band.lo, band.hi)}` : range(min, max)} {unit}
         </span>
       </figcaption>
       <svg
         role="img"
         aria-label={`${label} over the last ${nights.length} nights: from ${range(min, max)} ${unit}${
-          band ? `, usually ${range(band.lo, band.hi)}` : ""
+          band ? `, ${balanced ? "Garmin's balanced range" : "usually"} ${range(band.lo, band.hi)}` : ""
         }${last != null ? `, last night ${show(last)}` : ""}${
           lastAverage != null ? `, 7-night average ${show(lastAverage)}` : ""
         }.`}
