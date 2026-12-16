@@ -6,7 +6,7 @@ import type { Run, Session } from "./plan";
 import { addDays, mondayOf } from "./week";
 
 export type Finding = {
-  code: string;
+  code: RuleCode;
   severity: "warning" | "error";
   day: string;
   message: string;
@@ -26,6 +26,37 @@ const MIN_DISTANCE_M = 5000;
 
 export const REST_DAY = "REST_DAY";
 export const LONG_AFTER_FULL_BODY = "LONG_AFTER_FULL_BODY";
+
+export type RuleCode = typeof LONG_RUN_SPIKE | typeof MIN_RUN | typeof REST_DAY | typeof LONG_AFTER_FULL_BODY;
+
+/** Why each rule exists, in plain words, shown under its findings. `source` only where a study backs the rule. */
+export const WHY: Record<RuleCode, { reason: string; source?: { label: string; href: string } }> = {
+  [LONG_RUN_SPIKE]: {
+    reason:
+      "Each long run is checked against your longest run of the previous 30 days. In a study of over " +
+      "5,000 runners, a single run more than 10% longer than that raised the risk of an overuse injury. " +
+      "Build the long run up in small steps instead.",
+    source: {
+      label: "Frandsen et al., British Journal of Sports Medicine, 2025",
+      href: "https://doi.org/10.1136/bjsports-2024-109380",
+    },
+  },
+  [MIN_RUN]: {
+    reason:
+      "A very short run adds the time and impact of getting out the door with little training in return. " +
+      "If the day can't hold 5 km, rest instead. A race-week shakeout is the exception.",
+  },
+  [REST_DAY]: {
+    reason:
+      "Muscles, tendons and bones adapt to training while you rest, not while you run. " +
+      "A full day off each week gives them that time and keeps tiredness from piling up.",
+  },
+  [LONG_AFTER_FULL_BODY]: {
+    reason:
+      "A heavy full-body lift leaves your legs tired the next day. A long run on tired legs " +
+      "wears down your form, which makes it harder and less safe. Keep a day between them.",
+  },
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

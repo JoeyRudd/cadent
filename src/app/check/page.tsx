@@ -3,13 +3,13 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { BackLink } from "@/components/BackLink";
-import { Arrow } from "@/components/Chevron";
-import { ICON_BUTTON } from "@/components/iconButton";
+import { Arrow, Chevron } from "@/components/Chevron";
+import { FOCUS_RING, ICON_BUTTON } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { changedPlan } from "@/lib/changes";
 import { checkPlan } from "@/lib/check";
 import { dayLabel, shortDate } from "@/lib/format";
-import type { Finding } from "@/lib/rules";
+import { type Finding, WHY } from "@/lib/rules";
 import { verifySession } from "@/lib/session";
 import { addDays } from "@/lib/week";
 
@@ -117,13 +117,14 @@ function Week({ week }: { week: WeekFindings }) {
 
 function FindingRow({ finding }: { finding: Finding }) {
   const error = finding.severity === "error";
+  const why = WHY[finding.code];
   return (
     <li className="flex gap-3">
       <span
         className={`mt-1.5 size-2.5 shrink-0 rounded-full ${error ? "bg-warning" : "bg-off-plan"}`}
         aria-hidden
       />
-      <div>
+      <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">
           {dayLabel(finding.day)}{" "}
           <span
@@ -135,6 +136,29 @@ function FindingRow({ finding }: { finding: Finding }) {
           </span>
         </p>
         <p className={`mt-1 text-sm ${error ? "text-warning" : "text-muted"}`}>{finding.message}</p>
+        <details className="group mt-1">
+          <summary
+            className={`flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-button text-sm font-medium text-accent ${FOCUS_RING}`}
+          >
+            Why this rule
+            <span className="rotate-90 transition-transform group-open:-rotate-90">
+              <Chevron />
+            </span>
+          </summary>
+          <p className="text-sm text-muted">{why.reason}</p>
+          {why.source && (
+            <a
+              href={why.source.href}
+              className={`mt-1 flex min-h-11 items-center rounded-button text-xs text-muted ${FOCUS_RING}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <span>
+                Source: <span className="underline">{why.source.label}</span>
+              </span>
+            </a>
+          )}
+        </details>
       </div>
     </li>
   );
