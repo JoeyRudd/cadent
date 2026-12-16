@@ -43,7 +43,7 @@ describe("parsePlan", () => {
     expect(result.plan.zones).toEqual(shipped.zones);
     expect(result.plan.weeks.map((w) => w.sessions)).toEqual(shipped.weeks.map((w) => w.sessions));
     // What the safety rules say about it is the same as for the file as shipped.
-    expect(checkPlan(result.plan, [])).toEqual(checkPlan(shipped, []));
+    expect(checkPlan(result.plan, [], "2000-01-01")).toEqual(checkPlan(shipped, [], "2000-01-01"));
   });
 
   it("drops fields the app doesn't use", () => {

@@ -8,9 +8,11 @@ import { FOCUS_RING, ICON_BUTTON } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { changedPlan } from "@/lib/changes";
 import { checkPlan } from "@/lib/check";
-import { dayLabel, shortDate } from "@/lib/format";
+import { ago, dayLabel, shortDate } from "@/lib/format";
+import { localDate } from "@/lib/plan";
 import { type Finding, WHY } from "@/lib/rules";
 import { verifySession } from "@/lib/session";
+import { lastSynced } from "@/lib/sync";
 import { addDays } from "@/lib/week";
 
 export const metadata: Metadata = { title: "Plan check · Cadent" };
@@ -46,10 +48,11 @@ async function Findings({ searchParams }: { searchParams: Promise<Record<string,
   const { from } = await searchParams;
   await connection();
   const user = await verifySession();
-  const current = changedPlan(user.id);
+  const today = localDate(new Date(), user.timeZone);
+  const current = changedPlan(user.id, today);
   if (!current) return <NoPlan />;
   const { plan, history } = current;
-  const findings = checkPlan(plan, history);
+  const findings = checkPlan(plan, history, today);
   const weeks = plan.weeks
     .map((week) => {
       const days = new Set(week.sessions.map((s) => s.date));
@@ -74,7 +77,7 @@ async function Findings({ searchParams }: { searchParams: Promise<Record<string,
       </header>
 
       <div className="mt-6 space-y-4">
-        <Summary findings={findings} />
+        <Summary findings={findings} synced={lastSynced(user.id)} />
         {weeks.map((week) => (
           <Week key={week.index} week={week} />
         ))}
@@ -83,7 +86,8 @@ async function Findings({ searchParams }: { searchParams: Promise<Record<string,
   );
 }
 
-function Summary({ findings }: { findings: Finding[] }) {
+// `synced`: when Garmin last synced. Long runs to come count what was run up to then, so a stale sync shows here.
+function Summary({ findings, synced }: { findings: Finding[]; synced?: string }) {
   const warnings = findings.filter((f) => f.severity === "warning").length;
   const errors = findings.length - warnings;
   const parts = [count(warnings, "warning"), count(errors, "error")].filter(Boolean);
@@ -95,6 +99,9 @@ function Summary({ findings }: { findings: Finding[] }) {
         {findings.length === 0
           ? "The plan passes every safety rule."
           : "Checked against the safety rules. Errors need a change to the plan."}
+      </p>
+      <p className="mt-2 text-sm text-muted">
+        {synced ? `Counts your runs up to the last Garmin sync, ${ago(synced, new Date())}.` : "Not synced with Garmin yet, so only the plan counts."}
       </p>
     </section>
   );

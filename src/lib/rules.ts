@@ -15,7 +15,7 @@ export type Finding = {
 /** A completed run: all the history the rules need, so a Garmin activity fits as it is. */
 type Ran = Pick<Run, "date" | "distance_m">;
 
-type Rule = (plan: Session[], history: Ran[]) => Finding[];
+type Rule = (plan: Session[], history: Ran[], today?: string) => Finding[];
 
 export const LONG_RUN_SPIKE = "LONG_RUN_SPIKE";
 export const MAX_RATIO = 1.1;
@@ -33,7 +33,8 @@ export type RuleCode = typeof LONG_RUN_SPIKE | typeof MIN_RUN | typeof REST_DAY 
 export const WHY: Record<RuleCode, { reason: string; source?: { label: string; href: string } }> = {
   [LONG_RUN_SPIKE]: {
     reason:
-      "Each long run is checked against your longest run of the previous 30 days. In a study of over " +
+      "Each long run still to come is checked against the longest run of the 30 days before it: what you " +
+      "actually ran up to today, then what's planned. A short week lowers the limit. In a study of over " +
       "5,000 runners, a single run more than 10% longer than that raised the risk of an overuse injury. " +
       "Build the long run up in small steps instead.",
     source: {
@@ -67,9 +68,13 @@ function daysBetween(a: string, b: string): number {
 
 const runsOf = (sessions: Session[]) => sessions.filter((s): s is Run => s.kind === "run");
 
-/** LONG_RUN_SPIKE: a long run may be at most 110% of the longest run in the previous 30 days. */
-function longRunSpike(plan: Session[], history: Ran[]): Finding[] {
-  const runs = runsOf(plan);
+/**
+ * LONG_RUN_SPIKE: a long run may be at most 110% of the longest run in the previous 30 days. Given `today`,
+ * days before it count what was run (`history`), not what was planned, so a short week lowers the limit;
+ * runs from today on count as planned, and long runs already past aren't checked.
+ */
+function longRunSpike(plan: Session[], history: Ran[], today?: string): Finding[] {
+  const runs = runsOf(plan).filter((r) => today === undefined || r.date >= today);
   const everyRun = [...history, ...runs];
   return runs
     .filter((r) => r.type === "long")
@@ -146,9 +151,12 @@ function longAfterFullBody(plan: Session[]): Finding[] {
 
 const RULES: Rule[] = [longRunSpike, minRun, restDay, longAfterFullBody];
 
-/** Run every rule over a plan's sessions, given completed runs before it. Findings sorted by day, then code. */
-export function validate(plan: Session[], history: Ran[]): Finding[] {
-  const findings = RULES.flatMap((rule) => rule(plan, history));
+/**
+ * Run every rule over a plan's sessions, given completed runs before it (or, with `today`, before today).
+ * Findings sorted by day, then code.
+ */
+export function validate(plan: Session[], history: Ran[], today?: string): Finding[] {
+  const findings = RULES.flatMap((rule) => rule(plan, history, today));
   return findings.sort((a, b) => compare(a.day, b.day) || compare(a.code, b.code));
 }
 

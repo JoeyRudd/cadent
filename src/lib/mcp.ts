@@ -79,7 +79,7 @@ const TOOLS: Tool[] = [
       if (!current) return { error: NO_PLAN };
       const bounds = weekBounds(current, date);
       if (!bounds) return { error: "That day is outside the plan.", plan_starts: current.weeks[0].start };
-      const findings = planFindings(userId)?.filter((f) => bounds.start <= f.day && f.day <= bounds.end);
+      const findings = planFindings(userId, today)?.filter((f) => bounds.start <= f.day && f.day <= bounds.end);
       return { today, ...weekOf(current, activitiesBetween(userId, bounds.start, bounds.end), today, date), findings };
     },
   },
@@ -147,8 +147,8 @@ const TOOLS: Tool[] = [
       "weeks with no rest day, long runs the day after a full-body lift).",
     inputSchema: { type: "object", properties: {} },
     annotations: read,
-    call: (_args, _today, userId) => {
-      const findings = planFindings(userId);
+    call: (_args, today, userId) => {
+      const findings = planFindings(userId, today);
       return findings ? { findings } : { error: NO_PLAN };
     },
   },
