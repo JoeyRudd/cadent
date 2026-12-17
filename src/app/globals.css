@@ -57,10 +57,19 @@
   color-scheme: dark;
 }
 
-/* Taps respond at once: no double-tap-zoom wait, and our own pressed states instead of the grey flash. */
+/* Taps respond at once: no double-tap-zoom wait, and our own pressed states instead of the grey flash.
+ * Feels like an app, not a page: no link-preview menu on long press, and holding a link or
+ * button does not select its text. Inputs and body text stay selectable. */
 html {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+a,
+button {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 body {
