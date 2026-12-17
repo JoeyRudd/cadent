@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // actions still call verifySession(). The paths left out must work signed out: the sign-in pages,
 // Better Auth's own routes, the Claude connector (its own OAuth), and what the phone needs to install the app.
 export const config = {
-  matcher: ["/((?!login|signup|api/auth|mcp|oauth|\\.well-known|_next|sw\\.js|offline\\.html|manifest\\.webmanifest|apple-icon|pwa-icon|favicon\\.ico).*)"],
+  matcher: ["/((?!login|signup|api/auth|mcp|oauth|\\.well-known|_next|sw\\.js|offline\\.html|manifest\\.webmanifest|apple-icon|pwa-icon|icon\\.svg|favicon\\.ico).*)"],
 };
 
 export function proxy(request: NextRequest) {
