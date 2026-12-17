@@ -20,6 +20,9 @@ export type Wellness = {
   hrv_status: string | null;
   sleep_s: number | null;
   rhr: number | null;
+  // Garmin's balanced range for hrv_week_ms. Null before Garmin has a baseline or the sync stored one.
+  hrv_low_ms: number | null;
+  hrv_high_ms: number | null;
 };
 
 export type Readiness = {
@@ -40,7 +43,8 @@ export function wellnessBetween(userId: string, from: string, to: string, file =
     (db) =>
       db
         .prepare(
-          "SELECT date, hrv_ms, hrv_week_ms, hrv_status, sleep_s, rhr FROM wellness WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY date",
+          "SELECT date, hrv_ms, hrv_week_ms, hrv_status, sleep_s, rhr, hrv_low_ms, hrv_high_ms FROM wellness " +
+            "WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY date",
         )
         .all(userId, from, to) as Wellness[],
     file,

@@ -114,6 +114,17 @@ describe("checkPlan with today", () => {
     expect(spikes(twoWeeks, [activity("2026-10-17", 14)], "2026-10-24")).toEqual([]);
   });
 
+  it("counts days Garmin hasn't synced as planned, not as zero", () => {
+    // Last synced on the 22nd: the 14 km long run on the 24th was run but isn't in yet.
+    const found = checkPlan(twoWeeks, [activity("2026-10-20", 7)], "2026-10-30", "2026-10-22");
+    expect(found.filter((f) => f.code === LONG_RUN_SPIKE)).toEqual([]);
+  });
+
+  it("still skips long runs already past when Garmin hasn't synced them", () => {
+    const found = checkPlan(twoWeeks, [], "2026-10-26", "");
+    expect(found.filter((f) => f.code === LONG_RUN_SPIKE).map((f) => f.day)).not.toContain("2026-10-24");
+  });
+
   it("takes in everything run since the plan started", () => {
     expect(historyRange(twoWeeks, "2026-10-26")).toEqual({ from: "2026-09-19", to: "2026-10-25" });
     expect(historyRange(twoWeeks, "2026-10-01")).toEqual({ from: "2026-09-19", to: "2026-10-18" });

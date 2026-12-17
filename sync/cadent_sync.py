@@ -50,19 +50,27 @@ CREATE TABLE IF NOT EXISTS wellness (
   hrv_status TEXT,
   sleep_s INTEGER,
   rhr INTEGER,
+  hrv_low_ms INTEGER,
+  hrv_high_ms INTEGER,
   PRIMARY KEY (user_id, date)
 )
 """
 
+# Columns added since the table was first made: a table from before gets them on the next sync, or when
+# the app opens it (ADDED in src/lib/scope.ts).
+WELLNESS_ADDED = ("hrv_low_ms", "hrv_high_ms")
+
 WELLNESS_UPSERT = """
-INSERT INTO wellness (user_id, date, hrv_ms, hrv_week_ms, hrv_status, sleep_s, rhr)
-VALUES (:user_id, :date, :hrv_ms, :hrv_week_ms, :hrv_status, :sleep_s, :rhr)
+INSERT INTO wellness (user_id, date, hrv_ms, hrv_week_ms, hrv_status, sleep_s, rhr, hrv_low_ms, hrv_high_ms)
+VALUES (:user_id, :date, :hrv_ms, :hrv_week_ms, :hrv_status, :sleep_s, :rhr, :hrv_low_ms, :hrv_high_ms)
 ON CONFLICT(user_id, date) DO UPDATE SET
   hrv_ms = COALESCE(excluded.hrv_ms, hrv_ms),
   hrv_week_ms = COALESCE(excluded.hrv_week_ms, hrv_week_ms),
   hrv_status = COALESCE(excluded.hrv_status, hrv_status),
   sleep_s = COALESCE(excluded.sleep_s, sleep_s),
-  rhr = COALESCE(excluded.rhr, rhr)
+  rhr = COALESCE(excluded.rhr, rhr),
+  hrv_low_ms = COALESCE(excluded.hrv_low_ms, hrv_low_ms),
+  hrv_high_ms = COALESCE(excluded.hrv_high_ms, hrv_high_ms)
 """
 
 
@@ -157,6 +165,8 @@ def to_details_row(activity_id: str, splits: dict | None, details: dict | None) 
 
 def to_wellness_row(day: str, hrv: dict | None, sleep: dict | None, stats: dict | None) -> dict:
     summary = (hrv or {}).get("hrvSummary") or {}
+    # Garmin's balanced range for the 7-night average: its verdict is BALANCED inside it.
+    baseline = summary.get("baseline") or {}
     return {
         "date": day,
         "hrv_ms": round_or_none(summary.get("lastNightAvg")),
@@ -165,6 +175,8 @@ def to_wellness_row(day: str, hrv: dict | None, sleep: dict | None, stats: dict 
         # Garmin reports 0 for a night the watch wasn't worn.
         "sleep_s": ((sleep or {}).get("dailySleepDTO") or {}).get("sleepTimeSeconds") or None,
         "rhr": (stats or {}).get("restingHeartRate"),
+        "hrv_low_ms": round_or_none(baseline.get("balancedLow")),
+        "hrv_high_ms": round_or_none(baseline.get("balancedUpper")),
     }
 
 
@@ -238,6 +250,10 @@ def save_details(conn: sqlite3.Connection, user_id: str, row: dict) -> None:
 def save_wellness(conn: sqlite3.Connection, user_id: str, rows: list[dict]) -> int:
     with conn:
         conn.execute(WELLNESS_SCHEMA)
+        have = {column[1] for column in conn.execute("PRAGMA table_info(wellness)")}
+        for name in WELLNESS_ADDED:
+            if name not in have:
+                conn.execute(f"ALTER TABLE wellness ADD COLUMN {name} INTEGER")
         conn.executemany(WELLNESS_UPSERT, [{**row, "user_id": user_id} for row in rows])
     return len(rows)
 

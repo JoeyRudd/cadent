@@ -33,6 +33,8 @@ export const TABLES = {
   hrv_status TEXT,
   sleep_s INTEGER,
   rhr INTEGER,
+  hrv_low_ms INTEGER,
+  hrv_high_ms INTEGER,
   PRIMARY KEY (user_id, date)
 )`,
   details: `CREATE TABLE IF NOT EXISTS details (
@@ -188,6 +190,20 @@ export function claimUnowned(db: DatabaseSync): void {
   );
 }
 
+/** Columns added to a table since it was first made, with their type: a table from before gets them. Mirrored in WELLNESS_ADDED in sync/cadent_sync.py. */
+const ADDED: Record<string, Record<string, string>> = { wellness: { hrv_low_ms: "INTEGER", hrv_high_ms: "INTEGER" } };
+
+/** Adds the ADDED columns an existing table lacks. */
+export function addColumns(db: DatabaseSync): void {
+  for (const [table, added] of Object.entries(ADDED)) {
+    const have = columns(db, table);
+    if (have.length === 0) continue;
+    for (const [name, type] of Object.entries(added)) {
+      if (!have.includes(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    }
+  }
+}
+
 const checked = new Set<string>();
 
 /** Rebuilds an existing `file` in the per-user shape, and lets the first account claim what's in it, the first time it's touched in this process. A file that doesn't exist yet is skipped: it's created in that shape. */
@@ -196,6 +212,7 @@ export function ensureScoped(file: string): void {
   const db = new DatabaseSync(/*turbopackIgnore: true*/ file, { timeout: 5000 });
   try {
     scopeToUsers(db);
+    addColumns(db);
     claimUnowned(db);
   } finally {
     db.close();

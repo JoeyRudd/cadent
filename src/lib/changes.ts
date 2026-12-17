@@ -10,6 +10,7 @@ import { savedLiftDays, withLifts } from "./lifts";
 import { runOn, type Plan } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
 import { TABLES } from "./scope";
+import { countedFrom, lastSynced } from "./sync";
 
 /** Planned date → the run's new distance in metres. Keyed by the plan's date, like Moves. */
 export type Changes = Record<string, number>;
@@ -50,6 +51,7 @@ export function checkChange(
   distance_m: number,
   today: string,
   day = planned,
+  from = today,
 ): ChangeResult {
   const run = runOn(changed, planned);
   if (!run) return { error: "There's no run planned on that day." };
@@ -58,8 +60,8 @@ export function checkChange(
     return { error: `Pick a distance from ${km(MIN_M)} to ${km(MAX_M)} km, in whole metres.` };
   }
   const key = (f: { code: string; day: string }) => `${f.code} ${f.day}`;
-  const before = new Set(checkPlan(changed, activities, today).filter((f) => f.severity === "error").map(key));
-  const after = checkPlan(withChanges(changed, { [planned]: distance_m }), activities, today);
+  const before = new Set(checkPlan(changed, activities, today, from).filter((f) => f.severity === "error").map(key));
+  const after = checkPlan(withChanges(changed, { [planned]: distance_m }), activities, today, from);
   const longer = distance_m > run.distance_m;
   const added = after.find((f) => f.severity === "error" && (!before.has(key(f)) || (longer && f.day === planned)));
   if (added) return { error: added.message };
@@ -67,25 +69,31 @@ export function checkChange(
 }
 
 /**
-/**
- * The user's plan with the saved changes and lift days but not the moves, and the Garmin runs before today
- * (from 30 days before the plan):
+ * The user's plan with the saved changes and lift days but not the moves, the Garmin runs before `from` (from
+ * 30 days before the plan), `from`, the first day counted as planned (countedFrom in sync.ts), and when Garmin
+ * last synced:
  * what the safety rules check, since they look at the plan's own days (the Plan check page, Claude's
  * check_plan). Lift days are kept by the day they're on, so they don't shift those days. Undefined before
  * they've imported a plan.
  */
-export function changedPlan(userId: string, today: string, file = dbPath()): { plan: Plan; history: Activity[] } | undefined {
+export function changedPlan(
+  userId: string,
+  today: string,
+  file = dbPath(),
+): { plan: Plan; history: Activity[]; from: string; synced?: string } | undefined {
   const written = getPlan(userId, file);
   if (!written) return undefined;
   const changed = withLifts(withChanges(written, savedChanges(userId, file)), savedLiftDays(userId, file));
-  const { from, to } = historyRange(changed, today);
-  return { plan: changed, history: activitiesBetween(userId, from, to, file) };
+  const synced = lastSynced(userId, file);
+  const from = countedFrom(synced, today);
+  const range = historyRange(changed, from);
+  return { plan: changed, history: activitiesBetween(userId, range.from, range.to, file), from, synced };
 }
 
 /** The rules' findings, as the Plan check page shows them. Undefined before the user has a plan. */
 export function planFindings(userId: string, today: string, file = dbPath()): Finding[] | undefined {
   const current = changedPlan(userId, today, file);
-  return current && checkPlan(current.plan, current.history, today);
+  return current && checkPlan(current.plan, current.history, today, current.from);
 }
 
 /** Sets the run planned on `planned` (now on `day`) to `distance_m` if checkChange allows it, or with no distance puts it back to the plan's. */
@@ -103,7 +111,7 @@ export function tryChange(
   }
   const current = changedPlan(userId, today, file);
   if (!current) return { error: NO_PLAN };
-  const result = checkChange(current.plan, current.history, planned, distance_m, today, day);
+  const result = checkChange(current.plan, current.history, planned, distance_m, today, day, current.from);
   if (!("error" in result)) saveChange(userId, planned, distance_m, file);
   return result;
 }

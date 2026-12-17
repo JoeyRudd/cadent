@@ -3,12 +3,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import type { Activity } from "./activities";
+import { writeTable, type Activity } from "./activities";
 import { changedPlan, checkChange, saveChange, savedChanges, tryChange, withChanges } from "./changes";
 import { saveLiftDay } from "./lifts";
 import { withMoves } from "./moves";
 import { sessionsOn, shippedPlan, type Plan } from "./plan";
 import { savePlan } from "./plans";
+import { TABLES } from "./scope";
 import { addDays } from "./week";
 
 const USER = "user-a";
@@ -136,5 +137,26 @@ describe("changedPlan", () => {
     const { plan } = changedPlan(USER, BEFORE, file)!;
     expect(sessionsOn(plan, day).filter((s) => s.kind === "lift")).toEqual([]);
     expect(sessionsOn(plan, addDays(day, 4))).toContainEqual({ date: addDays(day, 4), kind: "lift", name: "Upper body" });
+  });
+});
+
+describe("changedPlan's from", () => {
+  const file = path.join(dir, "synced.db");
+  const sync = (at: string) =>
+    writeTable(TABLES.syncs, (db) => db.prepare("INSERT OR REPLACE INTO syncs VALUES (?, ?)").run(USER, at), file);
+
+  it("counts every day as planned before the first sync", () => {
+    savePlan(USER, shippedPlan, file);
+    expect(changedPlan(USER, "2026-10-30", file)!.from).toBe("");
+  });
+
+  it("counts days from the last sync on as planned, since later runs aren't in yet", () => {
+    sync("2026-10-26T08:00:00+00:00");
+    expect(changedPlan(USER, "2026-10-30", file)!.from).toBe("2026-10-26");
+  });
+
+  it("is today once synced today", () => {
+    sync("2026-10-30T06:00:00+00:00");
+    expect(changedPlan(USER, "2026-10-30", file)!.from).toBe("2026-10-30");
   });
 });
