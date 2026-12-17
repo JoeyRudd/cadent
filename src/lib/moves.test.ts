@@ -125,9 +125,9 @@ describe("moveChoices", () => {
     const weeks = moveChoices(TWO_WEEKS, "2026-10-27", new Set(["2026-10-29"]));
     expect(weeks.map((w) => w.start)).toEqual(["2026-10-26", "2026-11-02"]);
     expect(weeks[0].days[1]).toEqual({ date: "2026-10-27" });
-    expect(weeks[0].days[2]).toEqual({ date: "2026-10-28", run: "tempo" });
-    expect(weeks[0].days[3]).toMatchObject({ run: "easy", blocked: expect.stringMatching(/done/) });
-    expect(weeks[1].days[6]).toMatchObject({ run: "race", blocked: expect.stringMatching(/race day/) });
+    expect(weeks[0].days[2]).toEqual({ date: "2026-10-28", run: "Tempo" });
+    expect(weeks[0].days[3]).toMatchObject({ run: "Easy run", blocked: expect.stringMatching(/done/) });
+    expect(weeks[1].days[6]).toMatchObject({ run: "Race", blocked: expect.stringMatching(/race day/) });
   });
 
   it("is empty outside the plan", () => {

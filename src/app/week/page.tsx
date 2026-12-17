@@ -2,20 +2,19 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { moveRunTo, toggleLiftDay } from "@/app/week/actions";
+import { moveRunTo, setLiftDay } from "@/app/week/actions";
 import { AskClaude } from "@/components/AskClaude";
 import { Arrow, Chevron } from "@/components/Chevron";
-import { ICON_BUTTON, ROW_LINK } from "@/components/iconButton";
-import { LiftDays } from "@/components/LiftDays";
-import { MovableDays } from "@/components/MovableDays";
+import { ICON_BUTTON, ROW_LINK, TEXT_BUTTON } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { Stat } from "@/components/Stat";
 import { WeekDayRow } from "@/components/WeekDayRow";
+import { WeekDays } from "@/components/WeekDays";
 import { WeekBar } from "@/components/WeekStrip";
 import { activitiesBetween } from "@/lib/activities";
 import { planFindings } from "@/lib/changes";
 import { paceIn, perUnit, shortDate, target, weekProgress, weekTotals, weeksAway, type Prefs } from "@/lib/format";
-import { LIFT_NAMES } from "@/lib/lifts";
+import { LIFT_NAMES, liftKind } from "@/lib/lifts";
 import { canMove, currentPlan } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
@@ -89,7 +88,7 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
             <span className="text-sm text-muted">{weeksAway(start, thisWeek)}</span>
             <Link
               href="/week"
-              className="flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-accent hover:bg-accent-soft active:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
+              className={TEXT_BUTTON}
             >
               Back to this week
             </Link>
@@ -101,25 +100,17 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
         <>
           <Summary week={week} today={today} previous={previous} prefs={user.prefs} />
           <PlanWarnings userId={user.id} week={week} today={today} />
-          <MovableDays action={moveRunTo}>
-            {week.days.map((d) => (
-              <li
-                key={d.date}
-                data-date={d.date}
-                className="relative flex bg-surface first:rounded-t-card last:rounded-b-card data-dragging:z-10 data-dragging:shadow-lg data-dragging:ring-2 data-dragging:ring-accent data-drop:bg-accent-soft"
-              >
-                <div className="min-w-0 flex-1">
-                  <WeekDayRow day={d} isToday={d.date === today} prefs={user.prefs} />
-                </div>
-                {d.runs.length > 0 && canMove(plan, d.runs[0], d.recorded > 0) && <Grip date={d.date} />}
-              </li>
-            ))}
-          </MovableDays>
-          <LiftDays
-            key={`lifts-${week.start}`}
-            action={toggleLiftDay}
-            days={week.days.map((d) => ({ date: d.date, lift: d.lifts[0]?.name }))}
+          <WeekDays
+            key={week.start}
+            days={week.days.map((d) => ({
+              date: d.date,
+              row: <WeekDayRow day={d} isToday={d.date === today} prefs={user.prefs} />,
+              grip: d.runs.length > 0 && canMove(plan, d.runs[0], d.recorded > 0) ? <Grip date={d.date} /> : undefined,
+              lift: d.lifts[0] && (liftKind(d.lifts[0].name) ?? d.lifts[0].name),
+            }))}
             names={LIFT_NAMES}
+            moveAction={moveRunTo}
+            liftAction={setLiftDay}
           />
           {connectorUrls() && (
             <div className="mt-4">
@@ -227,7 +218,7 @@ function PageLink({ start, label, next }: { start?: string; label: string; next?
 function Grip({ date }: { date: string }) {
   return (
     <Link
-      href={`/run/${date}?from=week#move`}
+      href={`/run/${date}?from=week#edit`}
       data-drag={date}
       aria-label={`Move the run on ${shortDate(date)}`}
       className={`flex w-12 shrink-0 cursor-grab touch-none items-center justify-center text-muted active:cursor-grabbing ${ROW_LINK}`}

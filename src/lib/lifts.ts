@@ -9,6 +9,11 @@ import { addDays } from "./week";
 /** The kinds of lift a day can be marked with, named as in plan.json. "Full body" keeps the plan's rest-day rules counting it. */
 export const LIFT_NAMES = ["Full body", "Upper", "Legs"] as const;
 
+/** The kind a lift's name is, for a plan lift named after one ("Upper (light)" is Upper, "Full-body A" Full body). */
+export function liftKind(name: string): string | undefined {
+  return LIFT_NAMES.find((kind) => name.replace("-", " ").startsWith(kind));
+}
+
 /** Day → its lift's name, or null for a day marked as no lift. */
 export type LiftDays = Record<string, string | null>;
 

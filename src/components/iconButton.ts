@@ -14,6 +14,9 @@ export const FIELD = "rounded-button border border-line bg-bg px-3.5 text-base t
 // A one-line text field.
 export const INPUT = `h-12 ${FIELD}`;
 
+// A borderless accent word that acts (Edit, Done), tinted on hover and press.
+export const TEXT_BUTTON = `flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-accent hover:bg-accent-soft active:bg-accent-soft ${FOCUS_RING}`;
+
 // The full-width accent button that finishes a card's form or leads to its next step.
 export const PRIMARY_BUTTON =
   "h-12 rounded-button bg-accent text-base font-semibold text-on-accent active:opacity-80 disabled:opacity-50";

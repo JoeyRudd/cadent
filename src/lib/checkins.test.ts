@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { checkInOn, parseCheckIn, saveCheckIn } from "./checkins";
+import { FEELS, feelOf } from "./feel";
 
 const USER = "user-a";
 const dir = mkdtempSync(path.join(tmpdir(), "cadent-checkins-"));
@@ -36,6 +37,26 @@ describe("parseCheckIn", () => {
       ["2026-10-28", { effort: "4" }],
     ];
     for (const [date, fields] of bad) expect(parseCheckIn(date, form(fields))).toBeUndefined();
+  });
+});
+
+describe("feels", () => {
+  it("saves each choice as an effort parseCheckIn accepts", () => {
+    expect(FEELS.map((f) => [f.feel, f.effort])).toEqual([
+      ["Easy", 3],
+      ["Steady", 5],
+      ["Hard", 7],
+      ["All out", 9],
+    ]);
+    for (const { effort } of FEELS) {
+      expect(parseCheckIn("2026-10-27", form({ effort: String(effort), pain: "0" }))?.effort).toBe(effort);
+    }
+  });
+
+  it("shows every 1–10 effort in its nearest choice, and each choice as itself", () => {
+    const shown = Array.from({ length: 10 }, (_, i) => feelOf(i + 1));
+    expect(shown).toEqual(["Easy", "Easy", "Easy", "Steady", "Steady", "Hard", "Hard", "All out", "All out", "All out"]);
+    for (const { feel, effort } of FEELS) expect(feelOf(effort)).toBe(feel);
   });
 });
 

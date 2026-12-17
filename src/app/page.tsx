@@ -1,16 +1,15 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { Chevron } from "@/components/Chevron";
 import { NoPlan } from "@/components/NoPlan";
 import { Readiness } from "@/components/Readiness";
 import { RunCard } from "@/components/RunCard";
 import { SyncButton } from "@/components/SyncButton";
 import { WeekStrip } from "@/components/WeekStrip";
 import { FOCUS_RING } from "@/components/iconButton";
+import { UpNext } from "@/components/Planned";
 import { activitiesBetween, type Activity } from "@/lib/activities";
-import { ago, dayLabel, distance, runTypeLabel, targetText, timeAndPace, weekday, type Prefs } from "@/lib/format";
+import { ago, dayLabel, distance, timeAndPace, type Prefs } from "@/lib/format";
 import { currentPlan } from "@/lib/moves";
 import { localDate, nextRun, sessionsOn, type Lift, type Plan, type Run } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
@@ -141,7 +140,7 @@ function Hero({
   if (run) {
     return (
       <RunCard run={run} zones={plan.zones} number={runNumber(plan, run)} lift={lift} lifted={lifted} done={done} prefs={prefs}>
-        {done && next && <UpNext run={next} prefs={prefs} />}
+        {done && next && <UpNext run={next} prefs={prefs} className={ON_CARD} />}
       </RunCard>
     );
   }
@@ -165,28 +164,13 @@ function Hero({
         )}
         {!lift && lifted && <p className="text-muted">Bonus lift done</p>}
       </div>
-      {next && <UpNext run={next} prefs={prefs} />}
+      {next && <UpNext run={next} prefs={prefs} className={ON_CARD} />}
     </section>
   );
 }
 
 /** The next run as the last row of the card it's on, set off by a rule rather than a card of its own. */
-function UpNext({ run, prefs }: { run: Run; prefs: Prefs }) {
-  return (
-    <Link
-      href={`/run/${run.date}`}
-      className={`-mx-2 -mb-2 flex min-h-14 items-center gap-3 border-t border-line px-2 py-3 active:opacity-80 ${FOCUS_RING}`}
-    >
-      <span className="flex-1">
-        <span className="block text-sm text-muted">Up next, {weekday(run.date)}</span>
-        <span className="block font-semibold text-ink">
-          {runTypeLabel(run.type)} {targetText(run, prefs)}
-        </span>
-      </span>
-      <Chevron />
-    </Link>
-  );
-}
+const ON_CARD = `-mb-2 border-t border-line active:opacity-80 ${FOCUS_RING}`;
 
 function Message({ children }: { children: React.ReactNode }) {
   return <p className="rounded-card bg-surface p-6 text-muted">{children}</p>;

@@ -3,8 +3,9 @@
 
 import { activitiesBetween, dbPath, readTable, writeTable, type Activity } from "./activities";
 import { savedChanges, withChanges } from "./changes";
+import { runLabel } from "./format";
 import { savedLiftDays, withLifts } from "./lifts";
-import { allSessions, isDay, runOn, type Plan, type Run, type RunType } from "./plan";
+import { allSessions, isDay, runOn, type Plan, type Run } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
 import { LONG_AFTER_FULL_BODY, REST_DAY, validate } from "./rules";
 import { TABLES } from "./scope";
@@ -114,7 +115,8 @@ export function moveError(moved: Plan, from: string, to: string, ran: ReadonlySe
 }
 
 /** A day the run can go to, for the move picker: blocked days say why in `blocked`. */
-export type MoveDay = { date: string; run?: RunType; blocked?: string };
+/** A day in the move picker: what the run on it is called ("Sub-threshold"), if any, and why it's blocked. */
+export type MoveDay = { date: string; run?: string; blocked?: string };
 
 /**
  * The run's week and the weeks either side, as the move picker shows them: each day with the run on it,
@@ -130,7 +132,7 @@ export function moveChoices(moved: Plan, from: string, ran: ReadonlySet<string>)
       if (date === from) return { date };
       const other = runOn(moved, date);
       const blocked = moveError(moved, from, date, ran);
-      return { date, ...(other && { run: other.type }), ...(blocked && { blocked }) };
+      return { date, ...(other && { run: runLabel(other) }), ...(blocked && { blocked }) };
     }),
   }));
 }

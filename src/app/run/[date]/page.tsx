@@ -4,30 +4,26 @@ import { Suspense } from "react";
 
 import { AskClaude } from "@/components/AskClaude";
 import { BackLink } from "@/components/BackLink";
-import { Arrow, Chevron } from "@/components/Chevron";
+import { Arrow } from "@/components/Chevron";
 import { CheckIn } from "@/components/CheckIn";
+import { EditRun } from "@/components/EditRun";
 import { MoveRun } from "@/components/MoveRun";
-import { FOCUS_RING, ICON_BUTTON } from "@/components/iconButton";
+import { Planned, UpNext } from "@/components/Planned";
+import { ICON_BUTTON } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
-import { Laps, Splits } from "@/components/Splits";
-import { WorkoutBlocks } from "@/components/WorkoutBlocks";
+import { RunData } from "@/components/RunData";
 import { Banner, Tile, type Tone } from "@/components/Tile";
-import { LineChart } from "@/components/charts/LineChart";
-import { ZoneTime } from "@/components/charts/ZoneTime";
 import { activitiesBetween, dayDetails, type Activity, type Details } from "@/lib/activities";
-import { matchBlocks, repsSummary } from "@/lib/blocks";
 import {
   changedNote,
   clock,
   dist,
   distance,
-  km,
-  pace,
   paceIn,
   paceTarget,
   perUnit,
   runTime,
-  runTypeLabel,
+  runLabel,
   shortDayLabel,
   zoneLabel,
   type Units,
@@ -35,22 +31,12 @@ import {
 import { checkInOn } from "@/lib/checkins";
 import { canMove, currentPlan, moveChoices, moveWarnings } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
-import { isDay, localDate, type Plan, type Run } from "@/lib/plan";
-import {
-  kmSplits,
-  lapKinds,
-  paceRange,
-  paceSeries,
-  runDetail,
-  runStats,
-  zoneTime,
-  type Recorded,
-  type RunDetail,
-} from "@/lib/run";
+import { isDay, localDate, nextRun } from "@/lib/plan";
+import { runDetail, type RunDetail } from "@/lib/run";
 import { verifySession } from "@/lib/session";
 import { addDays, isRun, mondayOf, weekBounds } from "@/lib/week";
 
-import { moveRunFor, saveCheckInFor } from "./actions";
+import { changeRunFor, moveRunFor, saveCheckInFor } from "./actions";
 
 export default function RunPage({ params, searchParams }: PageProps<"/run/[date]">) {
   return (
@@ -113,16 +99,38 @@ async function Detail({
   // Back goes to the week it was opened from, otherwise to Today.
   const back = from === "week" ? `/week?start=${weekBounds(moved, date)?.start ?? mondayOf(date)}` : "/";
 
-  const move = run && canMove(moved, run, !!recorded) && (
-    <MoveRun
-      action={moveRunFor.bind(null, date)}
-      weeks={moveWeeks(user.id, date)}
-      current={date}
-      today={today}
-      plannedOn={run.planned_date}
-      warnings={moveWarnings(moved, date)}
-    />
+  // A run still to do can be made longer or shorter; any run that can move (a skipped one, or one moved and
+  // then run, to move back) can go to another day.
+  const lengthens = run && !recorded && date >= today;
+  const movable = run && canMove(moved, run, !!recorded);
+  const edit = run && (lengthens || movable) && (
+    <EditRun
+      action={changeRunFor.bind(null, date, run.planned_date ?? date)}
+      length={
+        lengthens
+          ? {
+              distance_m: run.distance_m,
+              duration_s: run.duration_s,
+              planned_distance_m: run.planned_distance_m,
+              byTime: user.prefs.measure === "time",
+              units,
+            }
+          : undefined
+      }
+    >
+      {movable && (
+        <MoveRun
+          action={moveRunFor.bind(null, date)}
+          weeks={moveWeeks(user.id, date)}
+          current={date}
+          today={today}
+          plannedOn={run.planned_date}
+          warnings={moveWarnings(moved, date)}
+        />
+      )}
+    </EditRun>
   );
+  const after = run && !recorded ? nextRun(moved, date) : undefined;
 
   return (
     <>
@@ -130,36 +138,37 @@ async function Detail({
         <BackLink href={back} label="Back" className={ICON_BUTTON}>
           <Arrow />
         </BackLink>
-        <div>
-          <h1 className="text-xl font-semibold">{run ? runTypeLabel(run.type) : "Run"}</h1>
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold">{run ? runLabel(run) : "Run"}</h1>
           <p className="text-sm text-muted">{shortDayLabel(date)}</p>
         </div>
+        {edit}
       </header>
 
-      <div className="mt-4 space-y-3">
-        <Banner {...banner} />
+      <div className="mt-5 space-y-4">
+        {/* Before a run the plan is the news; a banner only when there's something to say (skipped, rest, under way). */}
+        {(recorded || !run || status === "missed") && <Banner {...banner} />}
 
-        {/* A run still to do: moving it is the thing to do here, ahead of the empty figures. */}
-        {!recorded && move}
+        {run && !recorded && <Planned run={run} plan={moved} date={date} today={today} prefs={user.prefs} />}
 
-        {(run || recorded) && (
+        {recorded && (
           <div className="grid grid-cols-2 gap-x-3 gap-y-1 px-1">
             <Tile
               label="Distance"
-              value={recorded && dist(recorded.distance_m, units)}
+              value={dist(recorded.distance_m, units)}
               unit={units}
               plan={run && [`Plan ${byTime ? "~" : ""}${distance(planned_m, units)}`, changedNote(run, units)].filter(Boolean).join(". ")}
               pill={!byTime && gapPill}
             />
             <Tile
               label="Time"
-              value={recorded && clock(recorded.duration_s)}
+              value={clock(recorded.duration_s)}
               plan={byTime ? `Plan ${runTime(planned_s)}` : undefined}
               pill={byTime && gapPill}
             />
             <Tile
               label="Pace"
-              value={recorded?.pace_s_per_km != null ? paceIn(recorded.pace_s_per_km, units) : undefined}
+              value={recorded.pace_s_per_km !== null ? paceIn(recorded.pace_s_per_km, units) : undefined}
               unit={perUnit(units)}
               plan={run?.pace_s_per_km !== undefined ? `Plan ${paceTarget(run.pace_s_per_km, units)}` : undefined}
               pill={
@@ -171,7 +180,7 @@ async function Detail({
             />
             <Tile
               label="Avg heart rate"
-              value={recorded?.avg_hr != null ? String(recorded.avg_hr) : undefined}
+              value={recorded.avg_hr !== null ? String(recorded.avg_hr) : undefined}
               unit="bpm"
               plan={run?.zone && zone && `Plan ${zoneLabel(run.zone)} · ${zone[0]}-${zone[1]}`}
               pill={hr && { label: { below: "Below zone", in: "In zone", above: "Above zone" }[hr], onPlan: hr === "in" }}
@@ -183,14 +192,14 @@ async function Detail({
 
         {recorded && <RunData details={detailsOn(user.id, activities)} plan={moved} run={run} recorded={recorded} units={units} />}
 
-        {recorded && move}
+        {after && <UpNext run={after} prefs={user.prefs} />}
 
         {connectorUrls() && (run || recorded) && (
           <AskClaude
             question={
               recorded
                 ? `Using Cadent, how did my run on ${date} go? Compare it with the plan, my splits, heart rate and sleep.`
-                : `Using Cadent, look at my ${run ? runTypeLabel(run.type).toLowerCase() : ""} run on ${date}. Am I ready for it, or should I change it?`
+                : `Using Cadent, look at my ${run ? runLabel(run).toLowerCase() : ""} run on ${date}. Am I ready for it, or should I change it?`
             }
           />
         )}
@@ -217,197 +226,6 @@ function detailsOn(userId: string, activities: Activity[]): Details | undefined 
     console.error("Couldn't read run details", error);
     return undefined;
   }
-}
-
-/** Lowest and highest of `values` with `pad` either side, widened to take in `band`. */
-function domainOf(values: number[], pad: number, band?: [number, number]): [number, number] {
-  const sorted = [...values].sort((a, b) => a - b);
-  // The 5th to 95th percentile: a GPS spike or a sprint for the light shouldn't squash the rest.
-  const [lo, hi] = [sorted[Math.floor(sorted.length * 0.05)], sorted[Math.ceil(sorted.length * 0.95) - 1]];
-  return [Math.min(lo, band?.[0] ?? lo) - pad, Math.max(hi, band?.[1] ?? hi) + pad];
-}
-
-// Everything the watch recorded beyond the tiles, as one section: a quiet stats line, pace and heart rate
-// along the run, zones, then a workout's laps (its story) ahead of the kilometre splits.
-function RunData({
-  details,
-  plan,
-  run,
-  recorded,
-  units,
-}: {
-  details?: Details;
-  plan: Plan;
-  run?: Run;
-  recorded: Recorded;
-  units: Units;
-}) {
-  // A treadmill run without distance has nothing to draw along.
-  if (!details || details.points.length < 2 || details.points.at(-1)!.distance_m <= 0) {
-    return (
-      <p className="pt-2 text-sm text-muted">
-        Splits and charts show up here once Garmin sends this run&apos;s details.
-      </p>
-    );
-  }
-
-  const stats = runStats(details);
-  const splits = kmSplits(details.points);
-  const full = splits.filter((s) => s.distance_m >= 1000);
-  const fastest = full.reduce((a, b) => (b.pace_s_per_km < a.pace_s_per_km ? b : a), full[0]);
-  const paces = paceSeries(details.points);
-  const paceValues = paces.map(([, v]) => v).filter((v) => v !== null);
-  const hrs = details.points.map((p): [number, number | null] => [p.distance_m, p.hr]);
-  const hrValues = hrs.map(([, v]) => v).filter((v) => v !== null);
-  const hrBand = run?.zone ? plan.zones[run.zone] : undefined;
-  const profile = details.points.flatMap((p): [number, number][] => (p.elev_m === null ? [] : [[p.distance_m, p.elev_m]]));
-
-  // The run's own pace target if it has one; for a workout, its reps' pace (shaded on the chart and the laps).
-  const runBand = run?.pace_s_per_km !== undefined ? paceRange(run.pace_s_per_km) : undefined;
-  const reps = run?.blocks?.find((b) => b.pace_s_per_km);
-  const repBand = reps?.pace_s_per_km && paceRange(reps.pace_s_per_km);
-  const chartBand = runBand ?? repBand;
-  const paceNote = runBand
-    ? `Shaded: plan ${paceTarget(run!.pace_s_per_km!)}. Elevation underneath.`
-    : repBand
-      ? `Shaded: ${reps!.label} reps ${paceTarget(reps!.pace_s_per_km!)}. Elevation underneath.`
-      : "No pace target in the plan for this run. Elevation underneath.";
-  // A workout's blocks lined up with its laps lead; when they don't fit, the plan goes just above the laps or splits, opened.
-  const matched = run?.blocks && matchBlocks(run.blocks, details.laps);
-  // A planned workout's laps are judged against its blocks, or plainly not matched: never named from pace as well.
-  const kinds = run?.blocks?.length ? undefined : lapKinds(details.laps);
-  const unmatched = !!run?.blocks?.length && !matched;
-  const hasLaps = details.laps.length > 1;
-  const workout = run?.blocks && (
-    <Part
-      title="Workout"
-      note={
-        matched
-          ? (repsSummary(matched) ?? "Each block next to its laps")
-          : hasLaps
-            ? `Your ${details.laps.length} laps don't line up with the plan's blocks, so here's the plan, with your laps below.`
-            : "Your watch didn't split this run into the workout's blocks, so here's the plan, with your splits below."
-      }
-    >
-      <WorkoutBlocks blocks={run.blocks} matched={matched} units={units} />
-    </Part>
-  );
-
-  return (
-    <section aria-labelledby="watch" className="pt-4">
-      <h2 id="watch" className="text-lg font-semibold">
-        From your watch
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        {[
-          stats.max_hr !== undefined && `Max HR ${stats.max_hr} bpm`,
-          stats.climb_m !== undefined && `Climb ${stats.climb_m} m`,
-          stats.cadence_spm !== undefined && `Cadence ${stats.cadence_spm} spm`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
-
-      <div className="mt-2 divide-y divide-line">
-        {matched && workout}
-
-        {paceValues.length > 1 && recorded.pace_s_per_km !== null && (
-          <Part title="Pace" note={paceNote}>
-            <LineChart
-              kind="pace"
-              label={`Pace along ${km(details.points.at(-1)!.distance_m)} km${
-                fastest ? `, fastest kilometre ${fastest.km} at ${pace(fastest.pace_s_per_km)} per km` : ""
-              }.`}
-              average={recorded.pace_s_per_km}
-              series={paces}
-              domain={domainOf(paceValues, 15, chartBand)}
-              band={chartBand}
-              profile={profile}
-            />
-          </Part>
-        )}
-
-        {hrValues.length > 1 && recorded.avg_hr !== null && (
-          <Part
-            title="Heart rate"
-            note={hrBand && run?.zone ? `Shaded: ${zoneLabel(run.zone)} ${hrBand[0]}-${hrBand[1]}` : undefined}
-          >
-            <LineChart
-              kind="hr"
-              label={`Heart rate from ${Math.min(...hrValues)} to ${Math.max(...hrValues)} bpm.`}
-              average={recorded.avg_hr}
-              series={hrs}
-              domain={domainOf(hrValues, 5, hrBand)}
-              band={hrBand}
-            />
-            <div className="mt-4">
-              <ZoneTime bands={zoneTime(details.points, plan.zones)} planned={run?.zone} />
-            </div>
-          </Part>
-        )}
-
-        {unmatched && workout}
-
-        {hasLaps && (
-          <Fold open={unmatched} title="Laps" note={kinds ? "Named from their pace" : "As your watch recorded them"}>
-            <Laps laps={details.laps} kinds={kinds} target={repBand} />
-          </Fold>
-        )}
-
-        {splits.length > 0 && (
-          <Fold
-            open={unmatched && !hasLaps}
-            title="Splits"
-            note={`${runBand ? "Longer bar is faster, green on target" : "Longer bar is faster"}${
-              fastest ? `. Fastest: km ${fastest.km}, ${pace(fastest.pace_s_per_km)}` : ""
-            }`}
-          >
-            <Splits splits={splits} target={runBand} />
-          </Fold>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function Part({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
-  return (
-    <section className="py-4 last:pb-0">
-      <div className="mb-3">
-        <h3 className="font-semibold">{title}</h3>
-        {note && <p className="text-xs text-muted">{note}</p>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** A Part closed unless `open`, for the long tables (laps, splits): the title opens it. */
-function Fold({
-  title,
-  note,
-  open,
-  children,
-}: {
-  title: string;
-  note?: string;
-  open?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <details open={open} className="group py-4 last:pb-0">
-      <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-button ${FOCUS_RING}`}>
-        <span className="flex-1">
-          <span className="block font-semibold">{title}</span>
-          {note && <span className="block text-xs text-muted">{note}</span>}
-        </span>
-        <span className="rotate-90 transition-transform group-open:-rotate-90">
-          <Chevron />
-        </span>
-      </summary>
-      <div className="mt-3">{children}</div>
-    </details>
-  );
 }
 
 /**
@@ -448,13 +266,15 @@ function verdict(
     case "rest":
       return { tone: "plain", title: "Rest day", body: "Nothing planned. Enjoy it." };
     case "upcoming":
-      if (!recorded) return { tone: "plain", title: "Planned", body: "The details show up here once your run syncs." };
+      // Shown only once part of it has synced: before that, the page shows the plan instead of a banner.
       return {
         tone: "plain",
         title: "Under way",
-        body: byTime
-          ? `${runTime(recorded.duration_s)} of ${runTime(planned_s)} so far.`
-          : `${dist(recorded.distance_m, units)} of ${distance(planned_m, units)} so far.`,
+        body: !recorded
+          ? ""
+          : byTime
+            ? `${runTime(recorded.duration_s)} of ${runTime(planned_s)} so far.`
+            : `${dist(recorded.distance_m, units)} of ${distance(planned_m, units)} so far.`,
       };
     case "missed":
       return { tone: "off", title: "Not recorded", body: "No run synced for this day. Skipped is fine." };
