@@ -16,12 +16,15 @@ type Drag = { from: string; li: HTMLElement; startY: number; scrollY: number; mo
  * The Week page's days as a list where a run is dragged by its grip onto another day. `children` are the
  * <li data-date> rows; a run's grip is a link marked `data-drag` with its day, so a tap (or Enter) opens
  * the run's move picker, the way to move without dragging. Dropping on a day with a run swaps the two.
+ * `disabled` turns dragging off, and its hint with it, while the days are being edited some other way.
  */
 export function MovableDays({
   action,
+  disabled,
   children,
 }: {
   action: (from: string, to: string) => Promise<MoveResult>;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   const list = useRef<HTMLOListElement>(null);
@@ -34,7 +37,7 @@ export function MovableDays({
   function onPointerDown(e: PointerEvent) {
     const grip = (e.target as Element).closest<HTMLElement>("[data-drag]");
     const li = grip?.closest<HTMLElement>("li[data-date]");
-    if (!grip || !li || pending || e.button !== 0) return;
+    if (!grip || !li || pending || disabled || e.button !== 0) return;
     grip.setPointerCapture(e.pointerId);
     drag.current = { from: grip.dataset.drag!, li, startY: e.clientY, scrollY: window.scrollY, moved: false };
     dragged.current = false;
@@ -80,7 +83,7 @@ export function MovableDays({
 
   return (
     <>
-      <p className="mt-4 text-sm text-muted">Drag a run by its grip to another day. Drop it on a run and the two swap.</p>
+      {!disabled && <p className="text-sm text-muted">Drag a run by its grip to another day. Drop it on a run and the two swap.</p>}
       <ol
         ref={list}
         onPointerDown={onPointerDown}

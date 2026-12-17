@@ -12,7 +12,7 @@ import {
   paceIn,
   paceTarget,
   perUnit,
-  runTypeLabel,
+  runLabel,
   target,
   targetText,
   timeAndPace,
@@ -61,7 +61,7 @@ export function RunCard({
   return (
     <section className="flex flex-col gap-3.5 rounded-card bg-accent-soft p-5.5 text-accent-ink">
       <p className="text-sm font-medium">
-        Today · {runTypeLabel(run.type)}
+        Today · {runLabel(run)}
         {number && <span className="font-normal"> · {number}</span>}
       </p>
 
@@ -108,10 +108,10 @@ export function RunCard({
         <Link href={`/run/${run.date}`} className={`flex flex-1 items-center justify-center ${PRIMARY_BUTTON}`}>
           {done ? "See your run" : "See session details"}
         </Link>
-        {/* One tap to the day picker: a run still to do can move, unless Cadent lined it up itself. */}
-        {!done && !run.lined_up && (
-          <Link href={`/run/${run.date}#move`} className={`bg-surface px-5 ${SECONDARY_BUTTON}`}>
-            Move
+        {/* One tap to the edit sheet: a run still to do can change length, or move unless Cadent lined it up itself. */}
+        {!done && (
+          <Link href={`/run/${run.date}#edit`} className={`bg-surface px-5 ${SECONDARY_BUTTON}`}>
+            Edit
           </Link>
         )}
       </div>

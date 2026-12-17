@@ -2,12 +2,12 @@
 
 import { useActionState } from "react";
 
-import { dayOfMonth, runTypeLabel, shortDate, shortDayLabel, weekday } from "@/lib/format";
+import { dayOfMonth, shortDate, shortDayLabel, weekday } from "@/lib/format";
 import type { MoveDay } from "@/lib/moves";
 
-// Run detail: move this run to any day of its week or the weeks either side, one tap per day. A day that
-// already has a run shows a dot, and the two runs swap. `plannedOn` is the plan's day once the run has
-// moved, for "Move back".
+// Run detail's edit sheet: move this run to any day of its week or the weeks either side, one tap per day.
+// A day that already has a run shows a dot, and the two runs swap. `plannedOn` is the plan's day once the
+// run has moved, for "Move back".
 export function MoveRun({
   action,
   weeks,
@@ -27,27 +27,27 @@ export function MoveRun({
   const days = weeks.flatMap((w) => w.days);
 
   return (
-    <form id="move" action={formAction} className="flex scroll-mt-4 flex-col gap-4 rounded-card border border-line bg-surface p-4">
+    <form action={formAction} className="flex flex-col gap-4">
       <div>
-        <h2 className="font-semibold">Move this run</h2>
+        <h3 className="font-semibold">Day</h3>
         <p className="text-sm text-muted">
-          {plannedOn && `Moved from ${shortDayLabel(plannedOn)}. `}Tap a day. A dot means it has a run, and the two swap.
+          {plannedOn && `Moved from ${shortDayLabel(plannedOn)}. `}A dot means that day has a run, and the two swap.
         </p>
       </div>
 
       {weeks.map((week) => (
         <fieldset key={week.start} className="flex flex-col gap-1.5">
-          <legend className="mb-1.5 text-sm font-medium text-muted">
+          <legend className="mb-1 text-xs text-muted">
             {shortDate(week.start)} to {shortDate(week.days[6].date)}
           </legend>
-          <div className="grid grid-cols-7 gap-1.5">
+          <div className="grid grid-cols-7 gap-1">
             {week.days.map((day) => {
               const isCurrent = day.date === current;
               const label = isCurrent
                 ? `${shortDayLabel(day.date)}, where it is now`
                 : day.blocked
                   ? `${shortDayLabel(day.date)}: ${day.blocked}`
-                  : `Move to ${shortDayLabel(day.date)}${day.run ? `, swapping with the ${runTypeLabel(day.run).toLowerCase()}` : ""}`;
+                  : `Move to ${shortDayLabel(day.date)}${day.run ? `, swapping with the ${day.run.toLowerCase()}` : ""}`;
               return (
                 <button
                   key={day.date}
@@ -57,10 +57,8 @@ export function MoveRun({
                   disabled={pending || isCurrent || !!day.blocked}
                   aria-label={label}
                   aria-current={isCurrent ? "date" : undefined}
-                  className={`flex h-15 flex-col items-center justify-center gap-0.5 rounded-button text-ink active:opacity-70 disabled:opacity-40 ${
-                    isCurrent
-                      ? "bg-accent text-on-accent disabled:opacity-100"
-                      : `bg-bg ${day.date === today ? "border-2 border-accent" : "border border-line"}`
+                  className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-button active:opacity-70 disabled:opacity-40 ${
+                    isCurrent ? "bg-accent text-on-accent disabled:opacity-100" : `bg-bg ${day.date === today ? "text-accent" : "text-ink"}`
                   }`}
                 >
                   <span className="text-xs">{weekday(day.date).charAt(0)}</span>
@@ -82,7 +80,7 @@ export function MoveRun({
           name="to"
           value={plannedOn}
           disabled={pending || !!days.find((d) => d.date === plannedOn)?.blocked}
-          className="h-11 rounded-button border border-line text-sm font-semibold text-ink active:opacity-70 disabled:opacity-50"
+          className="h-11 self-start rounded-button px-1 text-sm font-semibold text-accent active:opacity-70 disabled:opacity-50"
         >
           Move back to {shortDayLabel(plannedOn)}
         </button>

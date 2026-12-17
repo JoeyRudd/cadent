@@ -5,6 +5,7 @@ import { dbPath, readTable, writeTable } from "./activities";
 import { isDay } from "./plan";
 import { TABLES } from "./scope";
 
+
 export type CheckIn = {
   date: string; // local "YYYY-MM-DD"
   effort: number; // 1–10

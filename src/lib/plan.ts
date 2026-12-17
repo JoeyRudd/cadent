@@ -100,3 +100,8 @@ export function runOn(plan: Plan, day: string): Run | undefined {
 export function nextRun(plan: Plan, day: string): Run | undefined {
   return allSessions(plan).find((s): s is Run => s.kind === "run" && s.date > day);
 }
+
+/** The race's goal pace in seconds per km. */
+export function goalPace(plan: Plan): number {
+  return Math.round(plan.race.goal_time_s / (plan.race.distance_m / 1000));
+}

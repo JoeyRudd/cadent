@@ -4,23 +4,29 @@ import { useOptimistic, useTransition } from "react";
 
 type Option<T> = { value: T; label: string };
 
-// Two or three choices as one segmented control. Native radios, visually hidden: one tab stop and
-// arrow keys for free.
+const COLUMNS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4" };
+
+// Two to four choices as one segmented control. Native radios, visually hidden: one tab stop and
+// arrow keys for free. `className` sets the track: its background (bg-bg by default) and spacing.
 export function Segmented<T extends string>({
   legend,
   name,
   options,
   value,
   onPick,
+  disabled,
+  className = "bg-bg",
 }: {
   legend: string;
   name: string;
   options: Option<T>[];
-  value: T;
+  value: T | undefined;
   onPick: (value: T) => void;
+  disabled?: boolean;
+  className?: string;
 }) {
   return (
-    <fieldset className={`grid gap-1 rounded-button bg-bg p-1 ${options.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+    <fieldset disabled={disabled} className={`grid gap-1 rounded-button p-1 ${COLUMNS[options.length]} ${className}`}>
       <legend className="sr-only">{legend}</legend>
       {options.map((option) => {
         const selected = value === option.value;

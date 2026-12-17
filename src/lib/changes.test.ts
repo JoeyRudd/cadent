@@ -46,6 +46,12 @@ describe("withChanges", () => {
     const moved = withMoves(changed, { "2026-11-03": "2026-11-04" });
     expect(runOn(moved, "2026-11-04")).toMatchObject({ distance_m: 6000, planned_date: "2026-11-03" });
   });
+
+  it("scales a run's time with its distance, so the pace stays", () => {
+    const timed: Plan = structuredClone(PLAN);
+    Object.assign(runOn(timed, "2026-11-03")!, { duration_s: 3000 });
+    expect(runOn(withChanges(timed, { "2026-11-03": 6000 }), "2026-11-03")).toMatchObject({ distance_m: 6000, duration_s: 2250 });
+  });
 });
 
 describe("checkChange", () => {

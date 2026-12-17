@@ -1,4 +1,4 @@
-// Planned runs made longer or shorter, saved from Claude (mcp.ts). plan.json stays as written; pages
+// Planned runs made longer or shorter, saved from the run page or from Claude (mcp.ts). plan.json stays as written; pages
 // read the plan through currentPlan (moves.ts), which applies these before the moves. Server-only for
 // the database parts.
 
@@ -7,7 +7,7 @@ import { checkPlan, historyRange } from "./check";
 import type { Finding } from "./rules";
 import { km } from "./format";
 import { savedLiftDays, withLifts } from "./lifts";
-import { runOn, type Plan } from "./plan";
+import { runOn, type Plan, type Run } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
 import { TABLES } from "./scope";
 import { countedFrom, lastSynced } from "./sync";
@@ -27,12 +27,18 @@ export function withChanges(plan: Plan, changes: Changes): Plan {
     weeks: plan.weeks.map((week) => ({
       ...week,
       sessions: week.sessions.map((s) =>
-        s.kind === "run" && changes[s.date] !== undefined
-          ? { ...s, distance_m: changes[s.date], planned_distance_m: s.planned_distance_m ?? s.distance_m }
-          : s,
+        s.kind === "run" && changes[s.date] !== undefined ? changed(s, changes[s.date]) : s,
       ),
     })),
   };
+}
+
+/** `run` at `distance_m`; a run that goes by time keeps its pace, so its time scales with it. */
+function changed(run: Run, distance_m: number): Run {
+  const planned = run.planned_distance_m ?? run.distance_m;
+  const result: Run = { ...run, distance_m, planned_distance_m: planned };
+  if (run.duration_s !== undefined) result.duration_s = Math.round((run.duration_s * distance_m) / run.distance_m);
+  return result;
 }
 
 /** What a change would do: why it can't happen, or the safety warnings the plan would then have on that day. */

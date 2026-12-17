@@ -17,6 +17,20 @@ export function runTypeLabel(type: RunType): string {
   return RUN_TYPE_LABELS[type];
 }
 
+/** Blocks around a workout's main set, never what names it. */
+const SUPPORT_BLOCKS = new Set(["warm-up", "warmup", "drills", "cool-down", "cooldown", "strides"]);
+
+/** A workout's main set: its first block that isn't warm-up, drills or cool-down. Undefined for a run without blocks. */
+export function mainSet(run: Pick<Run, "blocks">): Block | undefined {
+  return run.blocks?.find((b) => !SUPPORT_BLOCKS.has(b.label.toLowerCase()));
+}
+
+/** What a run is called: a workout by its main set ("Sub-threshold", "HM pace"), anything else by its type. */
+export function runLabel(run: Pick<Run, "type" | "blocks">): string {
+  const main = mainSet(run);
+  return main ? blockLabel(main).name : runTypeLabel(run.type);
+}
+
 /** Distances in kilometres or miles. */
 export type Units = "km" | "mi";
 /** What a run's headline number is: its time, or its distance. */
@@ -27,7 +41,8 @@ export const DEFAULT_PREFS: Prefs = { units: "km", measure: "time" };
 export const UNITS: readonly Units[] = ["km", "mi"];
 export const MEASURES: readonly Measure[] = ["time", "distance"];
 
-const METRES: Record<Units, number> = { km: 1000, mi: 1609.344 };
+/** Metres in one km or mile. */
+export const METRES: Record<Units, number> = { km: 1000, mi: 1609.344 };
 
 /** 5000 → "5.0" (km, one decimal). */
 export function km(metres: number): string {
@@ -247,8 +262,8 @@ export function ago(then: string, now: Date): string {
   return `${Math.floor(minutes / (24 * 60))} days ago`;
 }
 
-/** "Changed by Claude from 16.0 km" for a run whose distance Claude changed (changes.ts), otherwise undefined. */
+/** "Changed from 16.0 km" for a run whose distance was changed (changes.ts), otherwise undefined. */
 export function changedNote(run: Run, units: Units = "km"): string | undefined {
   if (run.planned_distance_m === undefined) return undefined;
-  return `Changed by Claude from ${distance(run.planned_distance_m, units)}`;
+  return `Changed from ${distance(run.planned_distance_m, units)}`;
 }

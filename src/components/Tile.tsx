@@ -41,13 +41,7 @@ export function Tile({
       </p>
       {plan && <p className="text-xs text-muted">{plan}</p>}
       {pill && (
-        <p
-          className={`self-start rounded-full px-2 py-0.5 text-xs font-semibold ${
-            pill.onPlan ? "bg-on-plan-soft text-on-plan" : "bg-off-plan-soft text-off-plan"
-          }`}
-        >
-          {pill.label}
-        </p>
+        <p className={`text-xs font-semibold ${pill.onPlan ? "text-on-plan" : "text-off-plan"}`}>{pill.label}</p>
       )}
     </div>
   );

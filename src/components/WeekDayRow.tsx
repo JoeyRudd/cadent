@@ -10,7 +10,7 @@ import {
   paceIn,
   perUnit,
   runTime,
-  runTypeLabel,
+  runLabel,
   targetText,
   timeAndPace,
   weekday,
@@ -32,8 +32,9 @@ export function WeekDayRow({ day, isToday, prefs }: { day: WeekDay; isToday: boo
   const { units } = prefs;
   const ran = day.recorded > 0;
   const hasRun = day.runs.length > 0 || ran;
-  const planned = day.runs.map((run) => `${runTypeLabel(run.type)} ${targetText(run, prefs)}`).join(" + ");
-  const lifts = day.lifts.map((lift) => (lift.after_run ? `${lift.name}, after the run` : lift.name)).join(" + ");
+  const planned = day.runs.map((run) => `${runLabel(run)} ${targetText(run, prefs)}`).join(" + ");
+  // "After the run" only while there is one: a lift stays put when its day's run moves away.
+  const lifts = day.lifts.map((lift) => `${lift.name} lift${lift.after_run && hasRun ? ", after the run" : ""}`).join(" + ");
   const detail = note(day);
   const changed = day.runs.map((run) => changedNote(run, units)).find((n) => n !== undefined);
   // The headline figure is on the right, so the line under the plan carries the other one and the pace.
@@ -63,8 +64,13 @@ export function WeekDayRow({ day, isToday, prefs }: { day: WeekDay; isToday: boo
         {recorded && <p className={`text-sm ${quiet}`}>{recorded}</p>}
         {lifts && (
           <p className={`text-sm ${quiet}`}>
-            Lift: {lifts}
-            {day.lifted > 0 && " · done"}
+            {lifts}
+            {day.lifted > 0 && (
+              <>
+                {" · "}
+                <span className="text-on-plan">done</span>
+              </>
+            )}
           </p>
         )}
         {!lifts && day.lifted > 0 && <p className={`text-sm ${quiet}`}>Bonus lift</p>}

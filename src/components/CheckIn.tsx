@@ -1,30 +1,17 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 
-import { PRIMARY_BUTTON } from "@/components/iconButton";
+import { Segmented } from "@/components/ChoicePicker";
 import type { CheckIn as Saved, CheckInState } from "@/lib/checkins";
+import { FEELS, feelOf, type Feel } from "@/lib/feel";
 
-// An option not picked.
-const IDLE = "border border-line bg-surface text-ink";
+// One choice in the pain row, styled as Segmented's: its picked colours say yes or no.
+const SEGMENT =
+  "flex h-11 cursor-pointer items-center justify-center rounded-button text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-accent";
 
-// Foster's modified CR-10 anchors (Foster et al. 2001), effort 1 first. The scale words only some numbers;
-// 6, 8 and 9 are described by the anchors either side.
-const ANCHORS = [
-  "very, very easy",
-  "easy",
-  "moderate",
-  "somewhat hard",
-  "hard",
-  "between hard and very hard",
-  "very hard",
-  "between very hard and maximal",
-  "between very hard and maximal",
-  "maximal",
-];
-
-// After a run: how hard it felt (1–10) and whether anything hurt. Client-side for the selections.
-// `saved` is the day's earlier check-in, which the form starts from.
+// After a run: how it felt and whether anything hurt, saved as soon as both are answered and again on
+// every change. `saved` is the day's earlier check-in, which the form starts from.
 export function CheckIn({
   action,
   saved,
@@ -33,88 +20,69 @@ export function CheckIn({
   saved?: Saved;
 }) {
   const [state, formAction, pending] = useActionState(action, { saved });
-  const [effort, setEffort] = useState(saved?.effort);
+  const [feel, setFeel] = useState(saved && feelOf(saved.effort));
   const [pain, setPain] = useState(saved?.pain);
-  const unchanged = state.saved !== undefined && state.saved.effort === effort && state.saved.pain === pain;
+  const isSaved = (f?: Feel, p?: boolean) => state.saved !== undefined && feelOf(state.saved.effort) === f && state.saved.pain === p;
+  const unchanged = isSaved(feel, pain);
+
+  // Saves the answers once both are given. An older effort keeps its value until the choice changes.
+  function answer(nextFeel = feel, nextPain = pain) {
+    setFeel(nextFeel);
+    setPain(nextPain);
+    if (nextFeel === undefined || nextPain === undefined) return;
+    if (isSaved(nextFeel, nextPain)) return;
+    const form = new FormData();
+    form.set("effort", String(FEELS.find((f) => f.feel === nextFeel)!.effort));
+    form.set("pain", String(Number(nextPain)));
+    startTransition(() => formAction(form));
+  }
 
   return (
-    <form action={formAction} className="flex flex-col gap-3 border-y border-line py-5">
+    <section className="flex flex-col gap-3">
       <h2 className="font-semibold">How did it feel?</h2>
-
-      <div role="radiogroup" aria-label="Effort" className="grid grid-cols-5 gap-2">
-        {ANCHORS.map((anchor, i) => {
-          const n = i + 1;
-          return (
-            <button
-              key={n}
-              type="button"
-              role="radio"
-              aria-checked={effort === n}
-              aria-label={`Effort ${n} of 10, ${anchor}`}
-              onClick={() => setEffort(n)}
-              className={`h-11 rounded-lg text-sm font-semibold active:opacity-70 ${
-                effort === n ? "bg-accent text-on-accent" : IDLE
-              }`}
-            >
-              {n}
-            </button>
-          );
-        })}
-      </div>
-      <p className="-mt-1 text-sm text-muted">
-        {effort === undefined ? (
-          `1 is ${ANCHORS[0]}; 10 is ${ANCHORS[9]}.`
-        ) : (
-          <>
-            <span className="font-semibold text-ink">{effort}</span>: {ANCHORS[effort - 1]}
-          </>
-        )}
-      </p>
+      <Segmented
+        legend="How it felt"
+        name="feel"
+        options={FEELS.map((f) => ({ value: f.feel, label: f.feel }))}
+        value={feel}
+        onPick={(f) => answer(f)}
+        className="bg-surface"
+      />
 
       <div className="flex items-center justify-between gap-2">
         <p id="pain" className="text-sm">
           Any pain (not soreness)?
         </p>
-        <div role="radiogroup" aria-labelledby="pain" className="flex gap-1.5">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={pain === false}
-            onClick={() => setPain(false)}
-            className={`h-11 rounded-full px-4 text-sm font-semibold active:opacity-70 ${
-              pain === false ? "bg-on-plan-soft text-on-plan" : IDLE
-            }`}
-          >
-            No
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={pain === true}
-            onClick={() => setPain(true)}
-            className={`h-11 rounded-full px-4 text-sm font-semibold active:opacity-70 ${
-              pain === true ? "border border-warning text-warning" : IDLE
-            }`}
-          >
-            Yes
-          </button>
+        <div role="radiogroup" aria-labelledby="pain" className="grid grid-cols-2 gap-1 rounded-button bg-surface p-1">
+          {[false, true].map((hurt) => (
+            <label
+              key={String(hurt)}
+              className={`${SEGMENT} px-4 ${
+                pain !== hurt ? "text-muted" : hurt ? "border border-warning text-warning" : "bg-on-plan-soft text-on-plan"
+              }`}
+            >
+              <input
+                type="radio"
+                name="pain"
+                checked={pain === hurt}
+                onChange={() => answer(undefined, hurt)}
+                className="sr-only"
+              />
+              {hurt ? "Yes" : "No"}
+            </label>
+          ))}
         </div>
       </div>
 
-      <input type="hidden" name="effort" value={effort ?? ""} />
-      <input type="hidden" name="pain" value={pain === undefined ? "" : Number(pain)} />
-      <button
-        type="submit"
-        disabled={effort === undefined || pain === undefined || pending || unchanged}
-        className={PRIMARY_BUTTON}
-      >
-        {pending ? "Saving…" : unchanged ? "Saved" : "Save check-in"}
-      </button>
-      {state.error && (
+      {state.error && !pending ? (
         <p role="alert" className="text-sm text-off-plan">
           {state.error}
         </p>
+      ) : (
+        <p aria-live="polite" className="min-h-5 text-sm text-muted">
+          {pending ? "Saving…" : unchanged ? "Saved" : ""}
+        </p>
       )}
-    </form>
+    </section>
   );
 }
