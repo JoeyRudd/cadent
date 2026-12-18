@@ -30,4 +30,12 @@ syncs Garmin. One user, hosted at home.
 
 ## Finishing a feature
 
-When a feature or fix is complete, run /simplify, then /code-review, fix what they find, then say it's done.
+Match the check to the risk. Write it right the first time (see Rules) rather than relying on review.
+
+- Every change: `pnpm check` and the tests.
+- UI and copy changes: nothing more; check it in the browser.
+- Before opening a PR: `/code-review low`, once for the whole PR, not after every round.
+- Changes to safety rules, Garmin sync or token handling, or the plan format: `/code-review medium`.
+- `/simplify` only when Joey asks, or after a large feature or refactor.
+
+Fix what the checks find, then say it's done.
