@@ -13,8 +13,8 @@ this file records the rules they encode.
 - **Results lead once they exist.** Before a run the plan is the big number; after, what was run is,
   with the plan beneath it.
 - **Plain type.** Sentence case everywhere, no all-caps labels. Semibold for headings and the big
-  numbers, regular or medium for the rest; nothing bold. Status in coloured words, not pills, unless
-  it sits in a list where a pill scans faster.
+  numbers, regular or medium for the rest; nothing bold. Status in coloured words set in the
+  layout, never in a pill or a tinted box.
 - **Friendly, not cute.** Rounded shapes and encouraging copy. No confetti or mascots.
 - **Honest and kind.** Off-plan is stated plainly and gently ("2 km short today, that's fine").
   Safety warnings are the one place the UI is firm.

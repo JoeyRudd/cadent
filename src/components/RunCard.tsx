@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/iconButton";
-import { StatusPill } from "@/components/StatusPill";
+import { StatusWord } from "@/components/StatusWord";
 import {
   blockLabel,
   changedNote,
@@ -60,10 +60,13 @@ export function RunCard({
 
   return (
     <section className="flex flex-col gap-3.5 rounded-card bg-accent-soft p-5.5 text-accent-ink">
-      <p className="text-sm font-medium">
-        Today · {runLabel(run)}
-        {number && <span className="font-normal"> · {number}</span>}
-      </p>
+      <div className="flex items-baseline gap-2">
+        <p className="flex-1 text-sm font-medium">
+          Today · {runLabel(run)}
+          {number && <span className="font-normal"> · {number}</span>}
+        </p>
+        {done && <StatusWord status={done.status} />}
+      </div>
 
       <div className="text-ink">
         <p className="flex items-baseline gap-2">
@@ -76,12 +79,7 @@ export function RunCard({
 
       {pills.length > 0 && <p className="text-sm text-ink">{pills.join(" · ")}</p>}
 
-      {done && (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
-          {doneDetail(run, done, prefs)}
-          <StatusPill status={done.status} />
-        </p>
-      )}
+      {done && <p className="text-sm text-ink">{doneDetail(run, done, prefs)}</p>}
 
       {run.blocks && !done && (
         <ol className="space-y-3 border-t border-accent-ink/20 pt-4">
