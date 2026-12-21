@@ -1,10 +1,10 @@
 // Lift days marked from the Week screen: a lift added to a day, or a plan lift taken off one.
 // plan.json stays as written; pages read the plan through withLifts. Server-only for the database parts.
 
-import { dbPath, readTable, writeTable } from "./activities";
+import { dbPath, readTable, writeTable, type Activity } from "./activities";
 import type { Lift, Plan } from "./plan";
 import { TABLES } from "./scope";
-import { addDays } from "./week";
+import { addDays, isLift } from "./week";
 
 /** The kinds of lift a day can be marked with, named as in plan.json. "Full body" keeps the plan's rest-day rules counting it. */
 export const LIFT_NAMES = ["Full body", "Upper", "Legs"] as const;
@@ -35,6 +35,30 @@ export function withLifts(plan: Plan, days: LiftDays): Plan {
       };
     }),
   };
+}
+
+/**
+ * Lift days that line the plan up with the strength sessions Garmin recorded, as autoMoves (moves.ts) does
+ * for runs: a day with a strength session and no lift planned takes the earliest lift of its week not yet
+ * done, which comes off its own day. Weeks after today are left as planned.
+ */
+export function autoLifts(plan: Plan, activities: Activity[], today: string): LiftDays {
+  const days: LiftDays = {};
+  for (const week of plan.weeks) {
+    if (week.start > today) break;
+    const end = addDays(week.start, 6);
+    const lifted = [...new Set(activities.filter((a) => isLift(a) && week.start <= a.date && a.date <= end).map((a) => a.date))].sort();
+    const lifts = week.sessions.filter((s): s is Lift => s.kind === "lift");
+    const todo = lifts.filter((l) => !lifted.includes(l.date));
+    for (const day of lifted) {
+      if (lifts.some((l) => l.date === day)) continue;
+      const lift = todo.shift();
+      if (!lift) break;
+      days[lift.date] = null;
+      days[day] = lift.name;
+    }
+  }
+  return days;
 }
 
 /** Every day the user marked. A missing file or table means nothing is marked. */

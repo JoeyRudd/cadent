@@ -4,7 +4,7 @@
 import { activitiesBetween, dbPath, readTable, writeTable, type Activity } from "./activities";
 import { savedChanges, withChanges } from "./changes";
 import { runLabel } from "./format";
-import { savedLiftDays, withLifts } from "./lifts";
+import { autoLifts, savedLiftDays, withLifts } from "./lifts";
 import { allSessions, isDay, runOn, type Plan, type Run } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
 import { LONG_AFTER_FULL_BODY, REST_DAY, validate } from "./rules";
@@ -169,8 +169,8 @@ export function savedWarnings(userId: string, day: string, file = dbPath()): str
 }
 
 /**
- * savedPlan, what the pages show. Given `today`, runs are also lined up with what Garmin recorded
- * (autoMoves). Undefined before they've imported a plan; a database error reading the saved layers or
+ * savedPlan, what the pages show. Given `today`, runs and lifts are also lined up with what Garmin
+ * recorded (autoMoves, autoLifts). Undefined before they've imported a plan; a database error reading the saved layers or
  * runs shows the plan as written.
  */
 export function currentPlan(userId: string, today?: string, file = dbPath()): Plan | undefined {
@@ -179,7 +179,9 @@ export function currentPlan(userId: string, today?: string, file = dbPath()): Pl
   try {
     const moved = savedPlan(userId, file) ?? written;
     if (today === undefined) return moved;
-    return withMoves(moved, autoMoves(moved, activitiesBetween(userId, moved.weeks[0].start, today, file), today), true);
+    const activities = activitiesBetween(userId, moved.weeks[0].start, today, file);
+    const lined = withMoves(moved, autoMoves(moved, activities, today), true);
+    return withLifts(lined, autoLifts(lined, activities, today));
   } catch (error) {
     console.error("Couldn't read moved runs", error);
     return written;
