@@ -1,18 +1,18 @@
-// The detail pages' building blocks: a coloured verdict banner on top, then a grid of figure tiles.
+// The detail pages' building blocks: the verdict in words on top, then a grid of figure tiles.
 
 export type Tone = "on" | "off" | "plain";
 
-const BANNERS: Record<Tone, { box: string; title: string }> = {
-  on: { box: "bg-on-plan-soft", title: "text-on-plan" },
-  off: { box: "bg-off-plan-soft", title: "text-off-plan" },
-  plain: { box: "border border-line bg-surface", title: "text-ink" },
+const TITLES: Record<Tone, string> = {
+  on: "text-on-plan",
+  off: "text-off-plan",
+  plain: "text-ink",
 };
 
-/** The page's verdict in a title and a sentence, coloured by how it went. */
-export function Banner({ tone, title, body }: { tone: Tone; title: string; body: string }) {
+/** The page's verdict in a title and a sentence, straight on the page; the title is coloured by how it went. */
+export function Verdict({ tone, title, body }: { tone: Tone; title: string; body: string }) {
   return (
-    <section className={`flex flex-col gap-1 rounded-card px-4 py-3.5 ${BANNERS[tone].box}`}>
-      <p className={`text-lg font-semibold ${BANNERS[tone].title}`}>{title}</p>
+    <section className="flex flex-col gap-0.5 px-1">
+      <p className={`text-lg font-semibold ${TITLES[tone]}`}>{title}</p>
       <p className="text-sm leading-snug text-ink">{body}</p>
     </section>
   );
@@ -24,13 +24,13 @@ export function Tile({
   value,
   unit,
   plan,
-  pill,
+  note,
 }: {
   label: string;
   value?: string;
   unit?: string;
   plan?: string;
-  pill?: { label: string; onPlan: boolean } | false;
+  note?: { label: string; onPlan: boolean } | false;
 }) {
   return (
     <div className="flex flex-col gap-1 py-3">
@@ -40,8 +40,8 @@ export function Tile({
         {unit && value !== undefined && <span className="text-sm font-medium text-muted"> {unit}</span>}
       </p>
       {plan && <p className="text-xs text-muted">{plan}</p>}
-      {pill && (
-        <p className={`text-xs font-semibold ${pill.onPlan ? "text-on-plan" : "text-off-plan"}`}>{pill.label}</p>
+      {note && (
+        <p className={`text-xs font-semibold ${note.onPlan ? "text-on-plan" : "text-off-plan"}`}>{note.label}</p>
       )}
     </div>
   );

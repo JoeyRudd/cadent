@@ -5,7 +5,7 @@ import { BackLink } from "@/components/BackLink";
 import { Arrow } from "@/components/Chevron";
 import { ICON_BUTTON } from "@/components/iconButton";
 import { BADGES } from "@/components/Readiness";
-import { Banner, Tile, type Tone } from "@/components/Tile";
+import { Tile, Verdict, type Tone } from "@/components/Tile";
 import { hoursMinutes, shortDayLabel, weekday } from "@/lib/format";
 import { localDate } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
@@ -25,12 +25,12 @@ export default function NightPage() {
   );
 }
 
-/** Empty blocks the size of the header, banner, tiles and trend, so the page doesn't jump. */
+/** Empty blocks the size of the header, verdict, tiles and trend, so the page doesn't jump. */
 function NightPlaceholder() {
   return (
     <div aria-hidden="true" className="space-y-3">
       <div className="h-11" />
-      <div className="h-20 rounded-card bg-surface" />
+      <div className="h-12" />
       <div className="h-24" />
       <div className="h-96" />
     </div>
@@ -57,7 +57,7 @@ function verdict(readiness: Readiness | undefined): { tone: Tone; title: string;
     };
   }
   if (!readiness.status) {
-    return { tone: "plain", title: "Last night", body: "Garmin is still learning your usual HRV, so there's no verdict yet." };
+    return { tone: "plain", title: "No verdict yet", body: "Garmin is still learning your usual HRV." };
   }
   return { ...VERDICTS[readiness.status], title: BADGES[readiness.status].label };
 }
@@ -101,7 +101,7 @@ async function Night() {
       </header>
 
       <div className="mt-4 space-y-3">
-        <Banner {...verdict(readiness)} />
+        <Verdict {...verdict(readiness)} />
 
         {readiness && (
           <div className="grid grid-cols-3 gap-3 px-1">
@@ -117,7 +117,7 @@ async function Night() {
               unit="h"
               plan={readiness.usual_sleep_s !== null ? `usual ${hoursMinutes(readiness.usual_sleep_s)}` : undefined}
               // Half an hour either way is an ordinary night.
-              pill={sleepDiff !== undefined && Math.abs(sleepDiff) >= 30 && { label: signed(sleepDiff, "min"), onPlan: sleepDiff > 0 }}
+              note={sleepDiff !== undefined && Math.abs(sleepDiff) >= 30 && { label: signed(sleepDiff, "min"), onPlan: sleepDiff > 0 }}
             />
             <Tile
               label="Resting HR"
@@ -125,7 +125,7 @@ async function Night() {
               unit="bpm"
               plan={readiness.usual_rhr !== null ? `usual ${readiness.usual_rhr}` : undefined}
               // A few beats up is noise; five or more over the usual is worth noticing.
-              pill={rhrDiff !== undefined && rhrDiff !== 0 && { label: signed(rhrDiff, "bpm"), onPlan: rhrDiff < 5 }}
+              note={rhrDiff !== undefined && rhrDiff !== 0 && { label: signed(rhrDiff, "bpm"), onPlan: rhrDiff < 5 }}
             />
           </div>
         )}

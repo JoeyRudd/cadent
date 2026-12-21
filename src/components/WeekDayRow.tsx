@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { Chevron } from "@/components/Chevron";
-import { StatusPill } from "@/components/StatusPill";
+import { StatusWord } from "@/components/StatusWord";
 import { ROW_LINK } from "@/components/iconButton";
 import {
   changedNote,
@@ -78,9 +78,9 @@ export function WeekDayRow({ day, isToday, prefs }: { day: WeekDay; isToday: boo
       </div>
       {/* Only once there's a result to show, so a day still to come keeps the room for its plan. */}
       {(ran || day.status === "missed") && (
-        <div className="flex w-20 flex-col items-end gap-1">
+        <div className="flex w-20 flex-col items-end">
           {ran && <p className="font-semibold">{actual}</p>}
-          <StatusPill status={day.status} />
+          <StatusWord status={day.status} />
         </div>
       )}
       {hasRun && <Chevron />}

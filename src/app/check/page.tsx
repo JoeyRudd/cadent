@@ -134,9 +134,7 @@ function FindingRow({ finding }: { finding: Finding }) {
         <p className="text-sm font-medium">
           {dayLabel(finding.day)}{" "}
           <span
-            className={`ml-1 rounded-button px-2 py-0.5 text-xs ${
-              error ? "border border-warning text-warning" : "bg-off-plan-soft text-off-plan"
-            }`}
+            className={`ml-1 ${error ? "text-warning" : "text-off-plan"}`}
           >
             {error ? "Error" : "Warning"}
           </span>

@@ -12,7 +12,7 @@ import { Planned, UpNext } from "@/components/Planned";
 import { ICON_BUTTON } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { RunData } from "@/components/RunData";
-import { Banner, Tile, type Tone } from "@/components/Tile";
+import { Tile, Verdict, type Tone } from "@/components/Tile";
 import { activitiesBetween, dayDetails, type Activity, type Details } from "@/lib/activities";
 import {
   changedNote,
@@ -48,13 +48,13 @@ export default function RunPage({ params, searchParams }: PageProps<"/run/[date]
   );
 }
 
-/** Empty blocks the size of the header, banner, tiles and charts, so the page doesn't jump when the run streams in. */
+/** Empty blocks the size of the header, verdict, tiles and charts, so the page doesn't jump when the run streams in. */
 function DetailPlaceholder() {
   return (
     <div aria-hidden="true">
       <div className="h-11" />
       <div className="mt-4 space-y-3">
-        <div className="h-20 rounded-card bg-surface" />
+        <div className="h-12" />
         <div className="h-48" />
         <div className="h-64" />
       </div>
@@ -93,9 +93,9 @@ async function Detail({
     if (run && recorded) gap = Number(dist(recorded.distance_m, units)) - Number(dist(planned_m, units));
     gapText = `${Math.abs(gap).toFixed(1)} ${units}`;
   }
-  const banner = verdict(detail, gapText, units);
+  const outcome = verdict(detail, gapText, units);
   const judged = status === "done" || status === "short" || status === "over";
-  const gapPill = judged && { label: `${gap < 0 ? "-" : "+"}${gapText}`, onPlan: status === "done" };
+  const gapNote = judged && { label: `${gap < 0 ? "-" : "+"}${gapText}`, onPlan: status === "done" };
   // Back goes to the week it was opened from, otherwise to Today.
   const back = from === "week" ? `/week?start=${weekBounds(moved, date)?.start ?? mondayOf(date)}` : "/";
 
@@ -146,8 +146,8 @@ async function Detail({
       </header>
 
       <div className="mt-5 space-y-4">
-        {/* Before a run the plan is the news; a banner only when there's something to say (skipped, rest, under way). */}
-        {(recorded || !run || status === "missed") && <Banner {...banner} />}
+        {/* Before a run the plan is the news; a verdict only when there's something to say (skipped, rest, under way). */}
+        {(recorded || !run || status === "missed") && <Verdict {...outcome} />}
 
         {run && !recorded && <Planned run={run} plan={moved} date={date} today={today} prefs={user.prefs} />}
 
@@ -158,20 +158,20 @@ async function Detail({
               value={dist(recorded.distance_m, units)}
               unit={units}
               plan={run && [`Plan ${byTime ? "~" : ""}${distance(planned_m, units)}`, changedNote(run, units)].filter(Boolean).join(". ")}
-              pill={!byTime && gapPill}
+              note={!byTime && gapNote}
             />
             <Tile
               label="Time"
               value={clock(recorded.duration_s)}
               plan={byTime ? `Plan ${runTime(planned_s)}` : undefined}
-              pill={byTime && gapPill}
+              note={byTime && gapNote}
             />
             <Tile
               label="Pace"
               value={recorded.pace_s_per_km !== null ? paceIn(recorded.pace_s_per_km, units) : undefined}
               unit={perUnit(units)}
               plan={run?.pace_s_per_km !== undefined ? `Plan ${paceTarget(run.pace_s_per_km, units)}` : undefined}
-              pill={
+              note={
                 detail.pace && {
                   label: { fast: "Faster", on: "On target", slow: "Slower" }[detail.pace],
                   onPlan: detail.pace === "on",
@@ -183,7 +183,7 @@ async function Detail({
               value={recorded.avg_hr !== null ? String(recorded.avg_hr) : undefined}
               unit="bpm"
               plan={run?.zone && zone && `Plan ${zoneLabel(run.zone)} · ${zone[0]}-${zone[1]}`}
-              pill={hr && { label: { below: "Below zone", in: "In zone", above: "Above zone" }[hr], onPlan: hr === "in" }}
+              note={hr && { label: { below: "Below zone", in: "In zone", above: "Above zone" }[hr], onPlan: hr === "in" }}
             />
           </div>
         )}
@@ -266,7 +266,7 @@ function verdict(
     case "rest":
       return { tone: "plain", title: "Rest day", body: "Nothing planned. Enjoy it." };
     case "upcoming":
-      // Shown only once part of it has synced: before that, the page shows the plan instead of a banner.
+      // Shown only once part of it has synced: before that, the page shows the plan instead of a verdict.
       return {
         tone: "plain",
         title: "Under way",
