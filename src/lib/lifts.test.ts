@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { saveLiftDay, savedLiftDays, withLifts } from "./lifts";
+import type { Activity } from "./activities";
+import { autoLifts, saveLiftDay, savedLiftDays, withLifts } from "./lifts";
 import { moveWarnings, tryMove } from "./moves";
 import { sessionsOn, type Plan, type Run } from "./plan";
 import { savePlan } from "./plans";
@@ -34,6 +35,30 @@ const PLAN: Plan = {
 };
 
 const liftOn = (plan: Plan, day: string) => sessionsOn(plan, day).find((s) => s.kind === "lift");
+
+describe("autoLifts", () => {
+  const lifted = (...days: string[]): Activity[] =>
+    days.map((date) => ({ id: date, date, type: "strength_training", distance_m: 0, duration_s: 2700, avg_hr: null }));
+
+  it("leaves a lift done on its own day alone", () => {
+    expect(autoLifts(PLAN, lifted("2026-10-26"), "2026-10-28")).toEqual({});
+  });
+
+  it("moves the week's lift not yet done to a rest day with a strength session", () => {
+    const days = autoLifts(PLAN, lifted("2026-10-28"), "2026-10-28");
+    expect(days).toEqual({ "2026-10-26": null, "2026-10-28": "Full-body A" });
+    const lined = withLifts(PLAN, days);
+    expect(liftOn(lined, "2026-10-26")).toBeUndefined();
+    expect(liftOn(lined, "2026-10-28")).toMatchObject({ name: "Full-body A" });
+  });
+
+  it("counts a lift beyond the plan's as a bonus, ignores runs, and leaves weeks to come as planned", () => {
+    expect(autoLifts(PLAN, lifted("2026-10-26", "2026-10-29"), "2026-10-29")).toEqual({});
+    const run: Activity = { id: "r", date: "2026-10-29", type: "running", distance_m: 8000, duration_s: 2700, avg_hr: null };
+    expect(autoLifts(PLAN, [run], "2026-10-29")).toEqual({});
+    expect(autoLifts(PLAN, [], "2026-10-20")).toEqual({});
+  });
+});
 
 describe("withLifts", () => {
   it("adds a lift, takes a plan lift off, and leaves runs and unmarked days alone", () => {
