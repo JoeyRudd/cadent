@@ -2,7 +2,7 @@
 
 Personal running coach: shows today's planned run, compares the week with Garmin data, and checks
 the plan against safety rules. Next.js (App Router) + TypeScript + Tailwind; a small Python script
-syncs Garmin. One user, hosted at home.
+syncs Garmin. Accounts with per-user data, hosted at home.
 
 @AGENTS.md
 
@@ -11,12 +11,12 @@ syncs Garmin. One user, hosted at home.
 - `pnpm dev`: run the app.
 - `pnpm fresh`: stop anything on ports 3000–3009, start the app and open it in the browser.
 - `pnpm try-claude`: start the app with the Claude connector on and open Claude Code connected to it.
-- `pnpm check`: lint + typecheck. Run before saying you're done.
+- `pnpm check`: lint + typecheck + tests. Run before saying you're done.
 
 ## Layout
 
 - `src/app/`: pages. `src/app/globals.css`: design tokens (see DESIGN.md).
-- `data/plan.json`: the training plan (`cadent.plan/v1`).
+- `data/plan.json`: the shipped plan (`cadent.plan/v1`); users' own plans are in the database.
 
 ## Rules
 
@@ -32,7 +32,7 @@ syncs Garmin. One user, hosted at home.
 
 Match the check to the risk. Write it right the first time (see Rules) rather than relying on review.
 
-- Every change: `pnpm check` and the tests.
+- Every change: `pnpm check`.
 - UI and copy changes: nothing more; check it in the browser.
 - Before opening a PR: `/code-review low`, once for the whole PR, not after every round.
 - Changes to safety rules, Garmin sync or token handling, or the plan format: `/code-review medium`.
