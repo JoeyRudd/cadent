@@ -4,14 +4,21 @@ import { useActionState, useRef, useState } from "react";
 
 import { importPlanFrom, type PlanState } from "@/app/settings/actions";
 import { FIELD, PRIMARY_BUTTON } from "@/components/iconButton";
+import { SheetRow } from "@/components/SheetRow";
 import { MAX_PLAN_CHARS } from "@/lib/planfile";
 
-// Settings › Plan: the plan in use, and a form to import another (cadent.plan/v1 JSON, pasted or loaded
-// from a file). `current` is undefined until the user has a plan.
-export function PlanImport({ current }: { current?: { name: string; weeks: number; race: string } }) {
-  const [state, action, pending] = useActionState<PlanState, FormData>(importPlanFrom, {});
-  const textarea = useRef<HTMLTextAreaElement>(null);
+// Settings › Training plan: a form to import a plan (cadent.plan/v1 JSON, pasted or loaded from a file).
+// `replacing` once the user has one.
+export function PlanImport({ replacing }: { replacing: boolean }) {
   const [fileError, setFileError] = useState<string>();
+  const sheet = useRef<HTMLDialogElement>(null);
+  const [state, action, pending] = useActionState<PlanState, FormData>(async (prev, form) => {
+    setFileError(undefined);
+    const next = await importPlanFrom(prev, form);
+    if (next.saved) sheet.current?.close();
+    return next;
+  }, {});
+  const textarea = useRef<HTMLTextAreaElement>(null);
 
   async function load(file: File | undefined) {
     if (!file || !textarea.current) return;
@@ -26,16 +33,19 @@ export function PlanImport({ current }: { current?: { name: string; weeks: numbe
   const error = fileError ?? state.error;
 
   return (
-    <section className="mt-4 flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
-      <div>
-        <h2 className="font-semibold">Training plan</h2>
-        <p className="text-sm text-muted">
-          {current
-            ? `${current.name}: ${current.weeks} ${current.weeks === 1 ? "week" : "weeks"}, race on ${current.race}.`
-            : "No plan yet. Import one to see your runs against it."}
-        </p>
-      </div>
-
+    <SheetRow
+      ref={sheet}
+      label={replacing ? "Replace plan" : "Import a plan"}
+      title={replacing ? "Replace plan" : "Import a plan"}
+      value={
+        state.saved &&
+        !error && (
+          <span role="status" className="text-on-plan">
+            Imported
+          </span>
+        )
+      }
+    >
       <form action={action} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1.5 text-sm">
           Plan file (JSON)
@@ -43,7 +53,7 @@ export function PlanImport({ current }: { current?: { name: string; weeks: numbe
             type="file"
             accept="application/json,.json"
             onChange={(event) => load(event.target.files?.[0])}
-            className={`${FIELD} py-2.5`}
+            className={`${FIELD} w-full cursor-pointer py-2 text-sm text-muted file:mr-3 file:h-8 file:cursor-pointer file:rounded-full file:bg-accent-soft file:px-3.5 file:text-sm file:font-semibold file:text-accent-ink`}
           />
         </label>
         <label className="flex flex-col gap-1.5 text-sm">
@@ -56,27 +66,22 @@ export function PlanImport({ current }: { current?: { name: string; weeks: numbe
             rows={5}
             spellCheck={false}
             defaultValue={state.text}
-            className={`${FIELD} min-h-32 py-3 font-mono text-sm`}
+            className={`${FIELD} min-h-32 py-3 font-mono`}
           />
         </label>
-        {current && (
+        {replacing && (
           <p className="text-sm text-muted">Replacing your plan also clears runs you moved and distances Claude changed.</p>
         )}
         <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
-          {pending ? "Importing…" : current ? "Replace plan" : "Import plan"}
+          {pending ? "Importing…" : replacing ? "Replace plan" : "Import plan"}
         </button>
       </form>
 
-      {state.saved && !error && (
-        <p role="status" className="text-sm text-on-plan">
-          Imported {state.saved}.
-        </p>
-      )}
       {error && (
         <p role="alert" className="text-sm text-off-plan">
           {error}
         </p>
       )}
-    </section>
+    </SheetRow>
   );
 }

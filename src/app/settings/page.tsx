@@ -3,172 +3,154 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AppearancePicker } from "@/components/AppearancePicker";
-import { ChoicePicker } from "@/components/ChoicePicker";
+import { Chevron } from "@/components/Chevron";
 import { ClaudeConnect } from "@/components/ClaudeConnect";
 import { GarminConnect } from "@/components/GarminConnect";
-import { Chevron } from "@/components/Chevron";
-import { INPUT, ROW_LINK, SECONDARY_BUTTON } from "@/components/iconButton";
+import { ROW_LINK, TEXT_BUTTON } from "@/components/iconButton";
 import { PlanImport } from "@/components/PlanImport";
+import { type Option, SavedSelectRow } from "@/components/SelectRow";
+import { SETTINGS_ROW, SettingsGroup, SettingsSummary } from "@/components/SettingsGroup";
+import { planFindings } from "@/lib/changes";
 import { dayLabel } from "@/lib/format";
 import { garminAccount } from "@/lib/garmin";
 import { claudeConnected, connectorUrls } from "@/lib/oauth";
+import { localDate } from "@/lib/plan";
 import { getPlan } from "@/lib/plans";
-import { verifySession } from "@/lib/session";
+import { type SessionUser, verifySession } from "@/lib/session";
 
 import { signOut } from "../login/actions";
 import { savePrefs, saveTimeZone } from "./actions";
 
-export default function Settings() {
+export default function SettingsPage() {
   return (
-    <main className="mx-auto max-w-md px-5 py-7">
+    <main className="mx-auto max-w-md px-5 py-7 md:max-w-3xl">
       <h1 className="text-2xl font-semibold">Settings</h1>
-
-      <section className="mt-4 flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
-        <div>
-          <h2 className="font-semibold">Appearance</h2>
-          <p className="text-sm text-muted">System follows your phone&apos;s light or dark mode.</p>
-        </div>
-        <AppearancePicker />
-      </section>
-
-      <Suspense fallback={<div aria-hidden="true" className="mt-4 h-48 rounded-card bg-surface" />}>
-        <Units />
-      </Suspense>
-
-      <Suspense fallback={<div aria-hidden="true" className="mt-4 h-32 rounded-card bg-surface" />}>
-        <Account />
-      </Suspense>
-
-      <Suspense fallback={<div aria-hidden="true" className="mt-4 h-64 rounded-card bg-surface" />}>
-        <Plan />
-      </Suspense>
-
-      <Suspense fallback={<div aria-hidden="true" className="mt-4 h-48 rounded-card bg-surface" />}>
-        <Garmin />
-      </Suspense>
-
-      <Suspense fallback={<div aria-hidden="true" className="mt-4 h-32 rounded-card bg-surface" />}>
-        <Claude />
+      <Suspense fallback={<SettingsPlaceholder />}>
+        <Settings />
       </Suspense>
     </main>
   );
 }
 
-/** Every zone the runtime knows, plus `current` in case it's one the list leaves out (like "UTC"). */
-function zones(current: string): string[] {
-  const all = Intl.supportedValuesOf("timeZone");
-  return all.includes(current) ? all : [current, ...all];
+/** Empty blocks the size of the groups, so the page doesn't jump when they stream in. */
+function SettingsPlaceholder() {
+  return (
+    <div aria-hidden="true">
+      {["h-44", "h-26", "h-52", "h-20"].map((height) => (
+        <div key={height} className="mt-7 pt-7 md:mt-10 md:grid md:grid-cols-3 md:gap-8 md:pt-0">
+          <div className={`rounded-card bg-surface md:col-span-2 md:col-start-2 ${height}`} />
+        </div>
+      ))}
+    </div>
+  );
 }
 
-// Reads the session, so it renders per request instead of at build time.
-async function Units() {
+// Reads the session, the user's plan and their connections, so it renders per request instead of at build time.
+async function Settings() {
   await connection();
-  const { prefs } = await verifySession();
+  const user = await verifySession();
   return (
-    <section className="mt-4 flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
-      <div>
-        <h2 className="font-semibold">Runs</h2>
-        <p className="text-sm text-muted">Time shows a run as &ldquo;65 min&rdquo; with the distance beneath, for runs the plan sets by time.</p>
-      </div>
-      <ChoicePicker
-        legend="Show runs by"
+    <>
+      <TrainingPlan user={user} />
+      <Connections userId={user.id} />
+      <Preferences user={user} />
+      <SettingsGroup title="Account">
+        <SettingsSummary name={user.name} detail={user.email}>
+          <form action={signOut}>
+            <button type="submit" className={`-mr-3 cursor-pointer whitespace-nowrap ${TEXT_BUTTON}`}>
+              Sign out
+            </button>
+          </form>
+        </SettingsSummary>
+      </SettingsGroup>
+    </>
+  );
+}
+
+function TrainingPlan({ user }: { user: SessionUser }) {
+  const plan = getPlan(user.id);
+  const weeks = plan?.weeks.length;
+  return (
+    <SettingsGroup title="Training plan">
+      {plan && (
+        <SettingsSummary name={plan.name} detail={`${weeks} ${weeks === 1 ? "week" : "weeks"} · Race ${dayLabel(plan.race.date)}`} />
+      )}
+      {plan && (
+        <Link href="/check?from=settings" className={`${SETTINGS_ROW} ${ROW_LINK}`}>
+          <span className="flex-1">Plan check</span>
+          <CheckResult user={user} />
+          <Chevron />
+        </Link>
+      )}
+      <PlanImport replacing={plan !== undefined} />
+    </SettingsGroup>
+  );
+}
+
+/** What the safety rules say about the plan, in a word or two. */
+function CheckResult({ user }: { user: SessionUser }) {
+  const findings = planFindings(user.id, localDate(new Date(), user.timeZone));
+  if (!findings) return null;
+  if (findings.length === 0) return <span className="text-muted">Looks safe</span>;
+  const errors = findings.some((f) => f.severity === "error");
+  return (
+    <span className={errors ? "text-warning" : "text-off-plan"}>
+      {findings.length === 1 ? "1 safety note" : `${findings.length} safety notes`}
+    </span>
+  );
+}
+
+function Connections({ userId }: { userId: string }) {
+  const garmin = garminAccount(userId);
+  let claude = false;
+  try {
+    claude = claudeConnected(userId);
+  } catch (error) {
+    console.error("Couldn't read Claude's connection", error);
+  }
+  // Keyed so connecting or disconnecting starts each row fresh, its sheet closed.
+  return (
+    <SettingsGroup title="Connections">
+      <GarminConnect key={`garmin ${garmin !== undefined}`} account={garmin} />
+      <ClaudeConnect key={`claude ${claude}`} mcpUrl={connectorUrls()?.mcp} connected={claude} />
+    </SettingsGroup>
+  );
+}
+
+function Preferences({ user }: { user: SessionUser }) {
+  return (
+    <SettingsGroup title="Preferences">
+      <AppearancePicker />
+      <SavedSelectRow
+        label="Show runs by"
         name="measure"
         options={[
           { value: "time", label: "Time" },
           { value: "distance", label: "Distance" },
         ]}
-        value={prefs.measure}
+        value={user.prefs.measure}
         action={savePrefs}
       />
-      <ChoicePicker
-        legend="Distances in"
+      <SavedSelectRow
+        label="Units"
         name="units"
         options={[
           { value: "km", label: "Kilometres" },
           { value: "mi", label: "Miles" },
         ]}
-        value={prefs.units}
+        value={user.prefs.units}
         action={savePrefs}
       />
-    </section>
+      <SavedSelectRow label="Time zone" name="timeZone" options={zones(user.timeZone)} value={user.timeZone} action={saveTimeZone} />
+    </SettingsGroup>
   );
 }
 
-// Reads the session, so it renders per request instead of at build time.
-async function Account() {
-  await connection();
-  const user = await verifySession();
-  return (
-    <section className="mt-4 flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
-      <div>
-        <h2 className="font-semibold">Account</h2>
-        <p className="text-sm text-muted">
-          Signed in as {user.name} ({user.email}).
-        </p>
-      </div>
-      <form action={saveTimeZone} className="flex flex-col gap-1.5 text-sm">
-        <label htmlFor="timeZone">Time zone</label>
-        <div className="flex gap-2">
-          <select id="timeZone" name="timeZone" defaultValue={user.timeZone} className={`${INPUT} min-w-0 flex-1`}>
-            {zones(user.timeZone).map((zone) => (
-              <option key={zone}>{zone}</option>
-            ))}
-          </select>
-          <button type="submit" className={`${SECONDARY_BUTTON} px-4`}>
-            Save
-          </button>
-        </div>
-        <p className="text-muted">Decides which day is today, and when a run counts toward its day.</p>
-      </form>
-      <form action={signOut}>
-        <button type="submit" className={`${SECONDARY_BUTTON} w-full`}>
-          Sign out
-        </button>
-      </form>
-    </section>
-  );
-}
-
-// Reads the user's plan, so it renders per request instead of at build time.
-async function Plan() {
-  await connection();
-  const user = await verifySession();
-  const plan = getPlan(user.id);
-  const current = plan && { name: plan.name, weeks: plan.weeks.length, race: dayLabel(plan.race.date) };
-  return (
-    <>
-      <PlanImport current={current} />
-      {plan && (
-        <Link
-          href="/check?from=settings"
-          className={`mt-4 flex min-h-11 items-center gap-2 rounded-card border border-line bg-surface px-4.5 py-3 font-medium ${ROW_LINK}`}
-        >
-          <span className="flex-1">Check the plan against the safety rules</span>
-          <Chevron />
-        </Link>
-      )}
-    </>
-  );
-}
-
-// Reads the saved token, so it renders per request instead of at build time.
-async function Garmin() {
-  await connection();
-  const user = await verifySession();
-  const account = garminAccount(user.id);
-  // Keyed so connecting or disconnecting starts the form fresh.
-  return <GarminConnect key={account ? "connected" : "disconnected"} account={account} />;
-}
-
-// Reads the environment and saved tokens, so it renders per request instead of at build time.
-async function Claude() {
-  await connection();
-  const user = await verifySession();
-  let connected = false;
-  try {
-    connected = claudeConnected(user.id);
-  } catch (error) {
-    console.error("Couldn't read Claude's connection", error);
-  }
-  return <ClaudeConnect mcpUrl={connectorUrls()?.mcp} connected={connected} />;
+/** Every zone the runtime knows, by region, plus `current` in case it's one the list leaves out (like "UTC"). */
+function zones(current: string): Option<string>[] {
+  const all = Intl.supportedValuesOf("timeZone");
+  return (all.includes(current) ? all : [current, ...all]).map((zone) => {
+    const slash = zone.indexOf("/");
+    return { value: zone, label: zone.slice(slash + 1).replaceAll("_", " "), group: slash > 0 ? zone.slice(0, slash) : undefined };
+  });
 }

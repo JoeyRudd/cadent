@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 
 import { disconnectClaude } from "@/app/connect/actions";
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/iconButton";
+import { PRIMARY_BUTTON, SECONDARY_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
+import { Connection, SheetRow } from "@/components/SheetRow";
 
 /** Where claude.ai adds a custom connector. */
 const CONNECTORS = "https://claude.ai/settings/connectors";
@@ -18,44 +19,46 @@ export function ClaudeConnect({ mcpUrl, connected }: { mcpUrl?: string; connecte
     try {
       await navigator.clipboard.writeText(mcpUrl!);
       setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     } catch {
       // The URL is on screen to copy by hand.
     }
   }
 
   return (
-    <section className="mt-4 flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
-      <div>
-        <h2 className="font-semibold">Claude</h2>
-        <p className="text-sm text-muted">
-          {!mcpUrl
-            ? "Off. Set CADENT_URL and CADENT_PUBLIC_URL to let Claude read and edit your plan (docs/home-server.md)."
-            : connected
-              ? "Connected. Claude can read your plan and runs, and move runs or change their distance."
-              : "Use your own Claude plan to get run insights and change your plan."}
-        </p>
-      </div>
+    <SheetRow
+      label="Claude"
+      value={mcpUrl || connected ? <Connection connected={connected} /> : <span className="text-muted">Off</span>}
+      title={mcpUrl && !connected ? "Connect Claude" : "Claude"}
+    >
+      <p className="text-sm text-muted">
+        {!mcpUrl
+          ? "Claude isn't turned on for this Cadent. Whoever hosts it can turn it on: the steps are in the home server guide."
+          : connected
+            ? "Claude can read your plan and runs, and move runs or change their distance."
+            : "Use your own Claude plan to get run insights and change your plan."}
+      </p>
       {mcpUrl && !connected && (
         <>
-          <ol className="flex flex-col gap-1 text-sm text-ink">
-            <li>1. Copy Cadent&apos;s address.</li>
-            <li>2. In Claude, choose Add custom connector, name it Cadent and paste it.</li>
-            <li>3. Press Connect, then Allow Claude on the page Cadent opens.</li>
+          <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm marker:text-muted">
+            <li>Copy Cadent&apos;s address.</li>
+            <li>In Claude, choose Add custom connector, name it Cadent and paste it.</li>
+            <li>Press Connect, then Allow Claude on the page Cadent opens.</li>
           </ol>
-          <p className="break-all rounded-button bg-bg px-3.5 py-3 text-sm text-ink">{mcpUrl}</p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button type="button" onClick={copy} className={SECONDARY_BUTTON}>
-              {copied ? "Copied" : "Copy address"}
+          <div className="flex items-center gap-1 rounded-button bg-bg py-0.5 pr-1 pl-3.5">
+            <p className="min-w-0 flex-1 py-2 text-sm break-all">{mcpUrl}</p>
+            <button type="button" onClick={copy} aria-label={copied ? "Copied" : "Copy address"} className={TEXT_BUTTON}>
+              {copied ? "Copied" : "Copy"}
             </button>
-            <a
-              href={CONNECTORS}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`flex items-center justify-center ${PRIMARY_BUTTON}`}
-            >
-              Open Claude
-            </a>
           </div>
+          <a
+            href={CONNECTORS}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`flex items-center justify-center ${PRIMARY_BUTTON}`}
+          >
+            Open Claude
+          </a>
         </>
       )}
       {connected && (
@@ -70,6 +73,6 @@ export function ClaudeConnect({ mcpUrl, connected }: { mcpUrl?: string; connecte
           {error}
         </p>
       )}
-    </section>
+    </SheetRow>
   );
 }
