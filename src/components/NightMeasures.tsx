@@ -13,7 +13,11 @@ import type { Trend } from "@/lib/wellness";
  * two weeks before: one measure at a time, so each chart has one thing to say.
  */
 export function NightMeasures({ trend, night, timeZone }: { trend: Trend; night?: Night; timeZone: string }) {
-  const [measure, setMeasure] = useState<Measure>("hrv");
+  // The first with anything to draw: some watches don't record HRV.
+  const [measure, setMeasure] = useState<Measure>(() => {
+    const has = (key: "hrv_ms" | "sleep_s") => trend.nights.some((n) => n[key] !== null);
+    return has("hrv_ms") ? "hrv" : has("sleep_s") ? "sleep" : "rhr";
+  });
   const last = trend.nights[trend.nights.length - 1];
   const tabs = [
     { measure: "hrv", label: "HRV", value: last.hrv_ms, unit: "ms", usual: last.hrv_week_ms !== null && `avg ${last.hrv_week_ms}`, note: undefined },
