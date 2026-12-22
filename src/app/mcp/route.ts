@@ -2,9 +2,13 @@
 // every request needs an access token from lib/oauth.ts.
 
 import { timeZoneOf } from "@/lib/auth";
+import { readBody } from "@/lib/body";
 import { handle } from "@/lib/mcp";
 import { connectorUrls, validToken } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
+
+/** Room for import_plan's biggest file (MAX_PLAN_CHARS), escaped inside JSON. */
+const MAX_BYTES = 4_000_000;
 
 export async function POST(request: Request) {
   const urls = connectorUrls();
@@ -16,9 +20,11 @@ export async function POST(request: Request) {
       headers: { "WWW-Authenticate": `Bearer resource_metadata="${urls.issuer}/.well-known/oauth-protected-resource"` },
     });
   }
+  const text = await readBody(request, MAX_BYTES);
+  if (text === undefined) return new Response(null, { status: 413 });
   let message: unknown;
   try {
-    message = await request.json();
+    message = JSON.parse(text);
   } catch {
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "That isn't JSON." } }, { status: 400 });
   }

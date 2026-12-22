@@ -29,6 +29,8 @@ main() {
   backup="backups/cadent-$running-before-$(git rev-parse --short "$target").db"
   if [ -n "$(docker compose ps -q cadent)" ] && [ ! -e "$backup" ]; then
     mkdir -p backups
+    # Sign-ins and health data: only this user may read them.
+    chmod 700 backups
     docker compose cp cadent:/app/data/cadent.db "$backup"
     ls -t backups/cadent-*.db | tail -n +11 | xargs -r rm --
   fi

@@ -1,10 +1,21 @@
 // RFC 7591 client registration, for Claude's connector only (lib/oauth.ts).
 
+import { readBody } from "@/lib/body";
 import { connectorUrls, registerClient } from "@/lib/oauth";
+
+/** A registration is a name and a callback or two. */
+const MAX_BYTES = 16_000;
 
 export async function POST(request: Request) {
   if (!connectorUrls()) return new Response(null, { status: 404 });
-  const body = await request.json().catch(() => undefined);
+  const text = await readBody(request, MAX_BYTES);
+  if (text === undefined) return new Response(null, { status: 413 });
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // Left undefined, which registerClient refuses.
+  }
   const result = registerClient(body);
   if ("error" in result) return Response.json(result, { status: 400 });
   return Response.json(

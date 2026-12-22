@@ -10,35 +10,40 @@ export function destination(next: unknown): string {
 }
 
 // Sign-in calls Better Auth's API directly, which skips its rate limiter (that only guards its HTTP
-// routes), so password guessing is slowed here: this many wrong tries, per email and per address, in this
-// window. In memory, so it resets when the server restarts. The cost: someone can lock a known email out
-// for the window by guessing wrong on purpose.
+// routes, which Cadent doesn't serve), so password guessing is slowed here: this many tries, per email and
+// per address, in this window. In memory, so it resets when the server restarts. The cost: someone can
+// lock a known email out for the window by guessing wrong on purpose.
 const WINDOW_MS = 15 * 60_000;
 const MAX_TRIES = 10;
 const MAX_KEYS = 5000;
 
-const failures = new Map<string, number[]>();
+const tries = new Map<string, number[]>();
 
 function recent(key: string, now: number): number[] {
-  const times = (failures.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (times.length > 0) failures.set(key, times);
-  else failures.delete(key);
+  const times = (tries.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (times.length > 0) tries.set(key, times);
+  else tries.delete(key);
   return times;
 }
 
-/** Whether any of `keys` (an email, an address) has used up its wrong tries. */
+/** Whether any of `keys` (an email, an address) has used up its tries. */
 export function tooManyTries(keys: string[], now = Date.now()): boolean {
   return keys.some((key) => recent(key, now).length >= MAX_TRIES);
 }
 
-/** Counts a wrong try against each key. */
-export function recordFailure(keys: string[], now = Date.now()): void {
+/** Counts a try against each key. Call before checking the password, so guesses sent at once can't all get in ahead of the count. */
+export function recordTry(keys: string[], now = Date.now()): void {
   // Bounded: someone cycling through made-up emails can't grow this without limit.
-  if (failures.size > MAX_KEYS) failures.clear();
-  for (const key of keys) failures.set(key, [...recent(key, now), now]);
+  if (tries.size > MAX_KEYS) tries.clear();
+  for (const key of keys) tries.set(key, [...recent(key, now), now]);
 }
 
-/** Forgets the keys' wrong tries after a good sign-in. */
-export function clearFailures(keys: string[]): void {
-  for (const key of keys) failures.delete(key);
+/** Takes back each key's latest try, when the server failed rather than the password. */
+export function forgiveTry(keys: string[]): void {
+  for (const key of keys) tries.get(key)?.pop();
+}
+
+/** Forgets the keys' tries after a good sign-in. */
+export function clearTries(keys: string[]): void {
+  for (const key of keys) tries.delete(key);
 }

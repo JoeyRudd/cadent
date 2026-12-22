@@ -55,10 +55,17 @@ describe("registerClient", () => {
     expect(registerClient({ redirect_uris: ["http://localhost.evil.example/cb"] }, file, true)).toMatchObject({ error: "invalid_redirect_uri" });
   });
 
-  it("stops registering once 20 clients are waiting", () => {
+  it("makes room for a new client by dropping the oldest unused one, never a connected one", () => {
     const file = fresh();
-    for (let i = 0; i < 20; i++) register(file);
-    expect(registerClient({ redirect_uris: [CALLBACK] }, file)).toMatchObject({ error: "temporarily_unavailable" });
+    const connected = register(file).client_id;
+    const code = issueCode(USER, request(connected), file);
+    exchange(form({ grant_type: "authorization_code", code, code_verifier: VERIFIER, client_id: connected, redirect_uri: CALLBACK }), URLS, file);
+    const oldest = register(file).client_id;
+    for (let i = 0; i < 18; i++) register(file);
+    const newest = register(file).client_id;
+    expect(checkAuthorize(request(oldest), URLS, file)).toHaveProperty("error");
+    expect(checkAuthorize(request(connected), URLS, file)).toHaveProperty("client");
+    expect(checkAuthorize(request(newest), URLS, file)).toHaveProperty("client");
   });
 });
 
@@ -124,6 +131,61 @@ describe("exchange", () => {
     const next = exchange(refresh, URLS, file) as Tokens;
     expect(validToken(`Bearer ${next.access_token}`, file)).toBe(USER);
     expect(exchange(refresh, URLS, file)).toMatchObject({ error: "invalid_grant" });
+  });
+
+  const refreshWith = (refresh_token: string, client_id: string, file: string) =>
+    exchange(form({ grant_type: "refresh_token", refresh_token, client_id }), URLS, file);
+
+  it("signs the connection out when a used refresh token comes back, whoever used it first", () => {
+    const file = fresh();
+    const other = tokens(file);
+    const { client_id, result } = tokens(file);
+    const thief = refreshWith(result.refresh_token, client_id, file) as Tokens;
+    expect(refreshWith(result.refresh_token, client_id, file)).toMatchObject({ error: "invalid_grant" });
+    expect(validToken(`Bearer ${thief.access_token}`, file)).toBeUndefined();
+    expect(refreshWith(thief.refresh_token, client_id, file)).toMatchObject({ error: "invalid_grant" });
+    // The user's other connection isn't part of it.
+    expect(validToken(`Bearer ${other.result.access_token}`, file)).toBe(USER);
+  });
+
+  it("spots a used token from several refreshes back", () => {
+    const file = fresh();
+    const { client_id, result } = tokens(file);
+    const second = refreshWith(result.refresh_token, client_id, file) as Tokens;
+    const third = refreshWith(second.refresh_token, client_id, file) as Tokens;
+    refreshWith(result.refresh_token, client_id, file);
+    expect(validToken(`Bearer ${third.access_token}`, file)).toBeUndefined();
+  });
+
+  it("doesn't let a token from before a sign-out end the connection approved after it", () => {
+    const file = fresh();
+    const { client_id, result } = tokens(file);
+    refreshWith(result.refresh_token, client_id, file);
+    revokeAll(USER, file);
+    const code = issueCode(USER, request(client_id), file);
+    const again = exchange(
+      form({ grant_type: "authorization_code", code, code_verifier: VERIFIER, client_id, redirect_uri: CALLBACK }),
+      URLS,
+      file,
+    ) as Tokens;
+    refreshWith(result.refresh_token, client_id, file);
+    expect(validToken(`Bearer ${again.access_token}`, file)).toBe(USER);
+  });
+
+  it("replaces a client's old connection when it's approved again", () => {
+    const file = fresh();
+    const { client_id, result } = tokens(file);
+    const old = refreshWith(result.refresh_token, client_id, file) as Tokens;
+    const code = issueCode(USER, request(client_id), file);
+    const again = exchange(
+      form({ grant_type: "authorization_code", code, code_verifier: VERIFIER, client_id, redirect_uri: CALLBACK }),
+      URLS,
+      file,
+    ) as Tokens;
+    expect(validToken(`Bearer ${old.access_token}`, file)).toBeUndefined();
+    // Used before the new approval, so it says nothing about the new connection.
+    refreshWith(result.refresh_token, client_id, file);
+    expect(validToken(`Bearer ${again.access_token}`, file)).toBe(USER);
   });
 
   it("refuses tokens for another resource", () => {

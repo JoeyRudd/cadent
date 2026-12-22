@@ -6,6 +6,8 @@ node_modules
 !.env.example
 data/*.db*
 data/garmin-tokens
+backups
+*.log
 sync/.venv
 **/__pycache__
 .DS_Store
