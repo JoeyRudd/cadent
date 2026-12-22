@@ -32,7 +32,7 @@ syncs Garmin. Accounts with per-user data, hosted at home.
 
 Match the check to the risk. Write it right the first time (see Rules) rather than relying on review.
 
-- Every change: `pnpm check`.
+- Every change: `pnpm check`; for changes in `sync/`, also `uv run --project sync pytest sync`.
 - UI and copy changes: nothing more; check it in the browser.
 - Before opening a PR: `/code-review low`, once for the whole PR, not after every round.
 - Changes to safety rules, Garmin sync or token handling, or the plan format: `/code-review medium`.
