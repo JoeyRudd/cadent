@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { TABLES } from "./scope";
-import { readinessOn, usualRange, wellnessBetween, type Wellness } from "./wellness";
+import { nightOn, readinessOn, usualRange, wellnessBetween, type Wellness } from "./wellness";
 
 function night(date: string, overrides: Partial<Wellness> = {}): Wellness {
   return { date, hrv_ms: 58, hrv_week_ms: 55, hrv_status: "BALANCED", sleep_s: 26400, rhr: 52, hrv_low_ms: null, hrv_high_ms: null, ...overrides };
@@ -91,5 +91,24 @@ describe("wellnessBetween", () => {
     db.close();
 
     expect(wellnessBetween("user-a", "2026-10-29", "2026-10-29", file)).toEqual([night("2026-10-29")]);
+  });
+});
+
+describe("nightOn", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cadent-"));
+  afterAll(() => rmSync(dir, { recursive: true }));
+
+  it("reads the user's own night, and is undefined without the table or the night", () => {
+    const file = path.join(dir, "nights.db");
+    const db = new DatabaseSync(file);
+    expect(nightOn("user-a", "2026-10-29", file)).toBeUndefined();
+    db.exec(TABLES.nights);
+    const insert = db.prepare("INSERT INTO nights VALUES (?, ?, ?, ?, ?, ?, ?)");
+    insert.run("user-a", "2026-10-29", 1000, 2000, '[[1000,2000,"deep"]]', "[[1000,50]]", "[]");
+    insert.run("user-b", "2026-10-28", 1, 2, "[]", "[]", "[]");
+    db.close();
+
+    expect(nightOn("user-a", "2026-10-29", file)).toEqual({ start_s: 1000, end_s: 2000, stages: [[1000, 2000, "deep"]], hr: [[1000, 50]], hrv: [] });
+    expect(nightOn("user-a", "2026-10-28", file)).toBeUndefined();
   });
 });

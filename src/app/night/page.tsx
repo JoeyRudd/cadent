@@ -3,14 +3,16 @@ import { Suspense } from "react";
 
 import { BackLink } from "@/components/BackLink";
 import { Arrow } from "@/components/Chevron";
+import { NightChart } from "@/components/charts/NightChart";
 import { ICON_BUTTON } from "@/components/iconButton";
 import { BADGES } from "@/components/Readiness";
 import { Tile, Verdict, type Tone } from "@/components/Tile";
 import { hoursMinutes, shortDayLabel, weekday } from "@/lib/format";
+import type { Night } from "@/lib/night";
 import { localDate } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
 import { addDays } from "@/lib/week";
-import { readinessOn, usualRange, wellnessBetween, type HrvStatus, type Readiness, type Wellness } from "@/lib/wellness";
+import { nightOn, readinessOn, usualRange, wellnessBetween, type HrvStatus, type Readiness, type Wellness } from "@/lib/wellness";
 
 // How many nights the trend shows: two weeks, enough to see a dip against the usual.
 const NIGHTS = 14;
@@ -79,6 +81,7 @@ async function Night() {
     const date = addDays(day, i - NIGHTS + 1);
     return rows.find((r) => r.date === date) ?? { date, hrv_ms: null, hrv_week_ms: null, hrv_status: null, sleep_s: null, rhr: null, hrv_low_ms: null, hrv_high_ms: null };
   });
+  const night = nightDetail(user.id, day);
   const sleepDiff =
     readiness?.sleep_s != null && readiness.usual_sleep_s != null ? Math.round((readiness.sleep_s - readiness.usual_sleep_s) / 60) : undefined;
   const rhrDiff = readiness?.rhr != null && readiness.usual_rhr != null ? readiness.rhr - readiness.usual_rhr : undefined;
@@ -130,6 +133,8 @@ async function Night() {
           </div>
         )}
 
+        {night && <NightChart key={night.start_s} night={night} timeZone={user.timeZone} />}
+
         {nights.some((n) => n.hrv_ms !== null || n.sleep_s !== null || n.rhr !== null) && (
           <section className="flex flex-col gap-5 pt-4">
             <div>
@@ -162,6 +167,16 @@ function nightsBefore(userId: string, day: string): Wellness[] {
   } catch (error) {
     console.error("Couldn't read wellness", error);
     return [];
+  }
+}
+
+/** How last night went hour by hour. Undefined before a sync has fetched it, or on a database error. */
+function nightDetail(userId: string, day: string): Night | undefined {
+  try {
+    return nightOn(userId, day);
+  } catch (error) {
+    console.error("Couldn't read the night", error);
+    return undefined;
   }
 }
 

@@ -2,7 +2,7 @@
 
 Pulls recent runs (running, treadmill and trail) from Garmin Connect into the `activities` table
 of Cadent's SQLite database, and the last 8 nights of HRV, sleep and resting heart rate into the
-`wellness` table. Safe to re-run: rows are upserted by Garmin activity id and by date.
+`wellness` table, with each night's sleep stages, heart rate and HRV readings in `nights`. Safe to re-run: rows are upserted by Garmin activity id and by date.
 
 ```bash
 uv run --project sync python sync/cadent_sync.py --days 14
