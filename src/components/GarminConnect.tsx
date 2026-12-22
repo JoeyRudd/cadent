@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { connect, disconnect } from "@/app/settings/actions";
 import { INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/iconButton";
+import { Connection, SheetRow } from "@/components/SheetRow";
 
 // Settings › Garmin: who's connected, or a one-time login (then Garmin's code, if it asks).
 // `account` is undefined until Garmin is connected here.
@@ -14,23 +15,16 @@ export function GarminConnect({ account }: { account?: { name?: string } }) {
   const error = account ? disconnectError : state.error;
 
   return (
-    <section className="mt-4 flex flex-col gap-3.5 rounded-card border border-line bg-surface p-4.5">
-      <div>
-        <h2 className="font-semibold">Garmin</h2>
-        <p className="text-sm text-muted">
-          {account
-            ? `Connected${account.name ? ` as ${account.name}` : ""}. Runs and sleep sync from Garmin Connect.`
-            : "Sign in once. Cadent keeps Garmin's sign-in token, never your password."}
-        </p>
-      </div>
+    <SheetRow label="Garmin" value={<Connection connected={account !== undefined} />} title={account ? "Garmin" : "Connect Garmin"}>
+      <p className="text-sm text-muted">
+        {account
+          ? `Connected${account.name ? ` as ${account.name}` : ""}. Disconnecting stops new runs and sleep syncing. What's already here stays.`
+          : "Sign in once to sync your runs and sleep. Cadent keeps Garmin's sign-in token, never your password."}
+      </p>
 
       {account ? (
         <form action={disconnectAction}>
-          <button
-            type="submit"
-            disabled={disconnecting}
-            className={`${SECONDARY_BUTTON} w-full`}
-          >
+          <button type="submit" disabled={disconnecting} className={`${SECONDARY_BUTTON} w-full`}>
             {disconnecting ? "Disconnecting…" : "Disconnect"}
           </button>
         </form>
@@ -62,7 +56,7 @@ export function GarminConnect({ account }: { account?: { name?: string } }) {
             </>
           )}
           <button type="submit" disabled={connecting} className={PRIMARY_BUTTON}>
-            {connecting ? (mfa ? "Checking…" : "Connecting…") : mfa ? "Verify" : "Connect Garmin"}
+            {connecting ? (mfa ? "Checking…" : "Connecting…") : mfa ? "Verify" : "Connect"}
           </button>
         </form>
       )}
@@ -72,6 +66,6 @@ export function GarminConnect({ account }: { account?: { name?: string } }) {
           {error}
         </p>
       )}
-    </section>
+    </SheetRow>
   );
 }

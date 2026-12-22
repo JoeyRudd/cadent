@@ -57,13 +57,14 @@ export function TabBar() {
 
 function ActiveTabs() {
   const pathname = usePathname();
-  const fromWeek = useSearchParams().get("from") === "week";
+  const from = useSearchParams().get("from");
   // Nowhere to go before signing in.
   if (pathname === "/login" || pathname === "/signup") return null;
-  // A run belongs to the tab it was opened from; Plan check is reached from Week, Last night from Today.
-  if (pathname.startsWith("/run/")) return <Tabs active={fromWeek ? "/week" : "/"} />;
+  // A run belongs to the tab it was opened from; Plan check is reached from Week or Settings, Last night from Today.
+  if (pathname.startsWith("/run/")) return <Tabs active={from === "week" ? "/week" : "/"} />;
   if (pathname === "/night") return <Tabs active="/" />;
-  return <Tabs active={pathname === "/check" ? "/week" : pathname} />;
+  if (pathname === "/check") return <Tabs active={from === "settings" ? "/settings" : "/week"} />;
+  return <Tabs active={pathname} />;
 }
 
 function Tabs({ active }: { active?: string }) {

@@ -1,7 +1,3 @@
-"use client";
-
-import { useOptimistic, useTransition } from "react";
-
 type Option<T> = { value: T; label: string };
 
 const COLUMNS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4" };
@@ -51,30 +47,4 @@ export function Segmented<T extends string>({
       })}
     </fieldset>
   );
-}
-
-// A Segmented control saved by a server action as soon as a choice is picked. `name` is the form field the action reads.
-export function ChoicePicker<T extends string>({
-  action,
-  ...props
-}: {
-  legend: string;
-  name: string;
-  options: Option<T>[];
-  value: T;
-  action: (form: FormData) => Promise<void>;
-}) {
-  const [shown, show] = useOptimistic(props.value);
-  const [, start] = useTransition();
-
-  function pick(next: T) {
-    const form = new FormData();
-    form.set(props.name, next);
-    start(async () => {
-      show(next);
-      await action(form);
-    });
-  }
-
-  return <Segmented {...props} value={shown} onPick={pick} />;
 }
