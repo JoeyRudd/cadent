@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree } from "next/font/google";
+import { Geist } from "next/font/google";
 import { Suspense } from "react";
 
 import { OfflineBanner } from "@/components/OfflineBanner";
@@ -8,8 +8,8 @@ import { TabBar } from "@/components/TabBar";
 import { APPLY_SAVED_THEME, BAR_COLORS } from "@/lib/theme";
 import "./globals.css";
 
-const figtree = Figtree({
-  variable: "--font-figtree",
+const geist = Geist({
+  variable: "--font-geist",
   subsets: ["latin"],
 });
 
@@ -31,7 +31,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // suppressHydrationWarning: the inline script may set data-theme before React hydrates.
-    <html lang="en" className={`${figtree.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${geist.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPLY_SAVED_THEME }} />
       </head>

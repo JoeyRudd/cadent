@@ -158,7 +158,7 @@ describe("units and time", () => {
 
   it("leads with time for a run that goes by time, unless distance is chosen", () => {
     const run = { date: "2026-12-08", kind: "run", type: "easy", distance_m: 10000, duration_s: 3900 } as const;
-    expect(target(run)).toEqual({ value: "65", unit: "min", backup: "~10.0 km" });
+    expect(target(run)).toEqual({ value: "65", unit: "min", backup: "about 10.0 km" });
     expect(target(run, { units: "mi", measure: "distance" })).toEqual({ value: "6.2", unit: "mi", backup: "65 min" });
     const trial = { date: "2026-12-30", kind: "run", type: "race", distance_m: 8000 } as const;
     expect(target(trial)).toEqual({ value: "8.0", unit: "km", backup: undefined });

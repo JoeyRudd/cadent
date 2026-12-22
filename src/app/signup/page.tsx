@@ -5,6 +5,9 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AuthForm } from "@/components/AuthForm";
+import { HeroWords } from "@/components/Hero";
+import { RAISED_BUTTON } from "@/components/iconButton";
+import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { canSignUp } from "@/lib/auth";
 import { currentUser } from "@/lib/session";
 
@@ -14,8 +17,8 @@ export const metadata: Metadata = { title: "Create account · Cadent" };
 
 export default function Signup({ searchParams }: PageProps<"/signup">) {
   return (
-    <main className="mx-auto max-w-md px-5 py-7">
-      <Suspense fallback={<div aria-hidden="true" className="h-96 rounded-card bg-surface" />}>
+    <main className={PAGE}>
+      <Suspense fallback={<PagePlaceholder />}>
         <Form searchParams={searchParams} />
       </Suspense>
     </main>
@@ -28,13 +31,20 @@ async function Form({ searchParams }: Pick<PageProps<"/signup">, "searchParams">
   if (await currentUser()) redirect("/");
   if (!(await canSignUp())) {
     return (
-      <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4.5">
-        <h1 className="text-xl font-semibold">Sign-ups are closed</h1>
-        <p className="text-sm text-muted">Ask whoever runs this Cadent to open them, or sign in if you already have an account.</p>
-        <Link href="/login" className="text-sm font-semibold text-accent">
-          Sign in instead
-        </Link>
-      </section>
+      <>
+        <Top narrow title="Cadent">
+          <HeroWords
+            over="Create account"
+            title="Sign-ups are closed"
+            details={["Ask whoever runs this Cadent to open them, or sign in if you already have an account."]}
+          >
+            <Link href="/login" className={RAISED_BUTTON}>
+              Sign in instead
+            </Link>
+          </HeroWords>
+        </Top>
+        <Sheet narrow />
+      </>
     );
   }
   const { next } = await searchParams;

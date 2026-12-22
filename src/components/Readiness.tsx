@@ -1,8 +1,8 @@
 import Link from "next/link";
 
 import { Chevron } from "@/components/Chevron";
-import { OPEN_LINK } from "@/components/iconButton";
-import { Stat } from "@/components/Stat";
+import { Figure } from "@/components/Figure";
+import { ROW_LINK } from "@/components/iconButton";
 import { hoursMinutes } from "@/lib/format";
 import type { HrvStatus, Readiness as ReadinessData } from "@/lib/wellness";
 
@@ -14,31 +14,27 @@ export const BADGES: Record<HrvStatus, { label: string; good: boolean }> = {
   POOR: { label: "HRV poor", good: false },
 };
 
-// Last night from Garmin at a glance: the HRV verdict, then HRV, sleep and resting heart rate side by
-// side, each over its usual. The whole card opens Last night for the detail and the trend.
+// Last night from Garmin at a glance: the HRV verdict as the heading, then sleep, HRV and resting heart
+// rate side by side, each over its usual. All of it opens Last night for the detail and the trend.
 export function Readiness({ readiness }: { readiness: ReadinessData }) {
   const { status, hrv_ms, hrv_week_ms, sleep_s, usual_sleep_s, rhr, usual_rhr } = readiness;
   const badge = status && BADGES[status];
 
   return (
-    <Link
-      href="/night"
-      className={`-mx-3 flex flex-col gap-3 rounded-card p-3 ${OPEN_LINK}`}
-    >
-      <div className="flex items-center gap-2">
-        <h2 className="flex-1 font-semibold">Last night</h2>
-        {badge && <p className={`text-sm font-medium ${badge.good ? "text-on-plan" : "text-off-plan"}`}>{badge.label}</p>}
+    <Link href="/night" className={`-m-3 flex flex-col gap-3.5 rounded-card p-3 ${ROW_LINK}`}>
+      <div className="flex items-center gap-1">
+        <h2 className={`flex-1 text-lg font-semibold ${badge && !badge.good ? "text-off-plan" : ""}`}>{badge?.label ?? "Last night"}</h2>
+        {badge && <span className="text-sm text-muted">Last night</span>}
         <Chevron />
       </div>
       <div className="grid grid-cols-3 gap-2">
-        <Stat value={hrv_ms !== null ? String(hrv_ms) : null} unit="ms" label="HRV" usual={hrv_week_ms !== null ? `avg ${hrv_week_ms}` : null} />
-        <Stat
+        <Figure
           value={sleep_s !== null ? hoursMinutes(sleep_s) : null}
           unit="h"
-          label="Sleep"
-          usual={usual_sleep_s !== null ? `usual ${hoursMinutes(usual_sleep_s)}` : null}
+          label={`Sleep${usual_sleep_s !== null ? `, usual ${hoursMinutes(usual_sleep_s)}` : ""}`}
         />
-        <Stat value={rhr !== null ? String(rhr) : null} unit="bpm" label="Resting HR" usual={usual_rhr !== null ? `usual ${usual_rhr}` : null} />
+        <Figure value={hrv_ms} unit="ms" label={`HRV${hrv_week_ms !== null ? `, avg ${hrv_week_ms}` : ""}`} />
+        <Figure value={rhr} unit="bpm" label={`Resting${usual_rhr !== null ? `, usual ${usual_rhr}` : ""}`} />
       </div>
     </Link>
   );

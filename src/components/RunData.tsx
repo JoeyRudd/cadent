@@ -6,7 +6,7 @@ import type { Details } from "@/lib/activities";
 import { matchBlocks, repsSummary } from "@/lib/blocks";
 import { km, pace, paceTarget, zoneLabel, type Units } from "@/lib/format";
 import { goalPace, type Plan, type Run } from "@/lib/plan";
-import { kmSplits, lapKinds, paceRange, paceSeries, runStats, zoneTime, type Recorded } from "@/lib/run";
+import { kmSplits, lapKinds, paceRange, paceSeries, zoneTime, type Recorded } from "@/lib/run";
 
 /** Lowest and highest of `values` with `pad` either side, widened to take in `band`. */
 function domainOf(values: number[], pad: number, band?: [number, number]): [number, number] {
@@ -16,9 +16,8 @@ function domainOf(values: number[], pad: number, band?: [number, number]): [numb
   return [Math.min(lo, band?.[0] ?? lo) - pad, Math.max(hi, band?.[1] ?? hi) + pad];
 }
 
-// Everything the watch recorded beyond the tiles, as one section: a row of small figures, pace and heart
-// rate along the run, zones, then a workout's laps (its story) ahead of the kilometre splits. Nothing is
-// folded away; the parts stand on the page, apart by space.
+// Everything the watch recorded beyond the page's figures, part by part: a workout's blocks, splits, pace,
+// heart rate, zones and laps. Nothing is folded away. The parts stand on the page's sheet, which sets them apart.
 export function RunData({
   details,
   plan,
@@ -35,13 +34,12 @@ export function RunData({
   // A treadmill run without distance has nothing to draw along.
   if (!details || details.points.length < 2 || details.points.at(-1)!.distance_m <= 0) {
     return (
-      <p className="pt-2 text-sm text-muted">
+      <p className="text-sm text-muted">
         Splits and charts show up here once Garmin sends this run&apos;s details.
       </p>
     );
   }
 
-  const stats = runStats(details);
   const splits = kmSplits(details.points);
   const full = splits.filter((s) => s.distance_m >= 1000);
   const fastest = full.reduce((a, b) => (b.pace_s_per_km < a.pace_s_per_km ? b : a), full[0]);
@@ -68,11 +66,6 @@ export function RunData({
   const kinds = run?.blocks?.length ? undefined : lapKinds(details.laps);
   const unmatched = !!run?.blocks?.length && !matched;
   const hasLaps = details.laps.length > 1;
-  const figures = [
-    stats.max_hr !== undefined && { label: "Max HR", value: stats.max_hr, unit: "bpm" },
-    stats.climb_m !== undefined && { label: "Elevation gain", value: stats.climb_m, unit: "m" },
-    stats.cadence_spm !== undefined && { label: "Avg cadence", value: stats.cadence_spm, unit: "spm" },
-  ].filter((f) => f !== false);
   const workout = run?.blocks && (
     <Part
       title="Workout"
@@ -89,84 +82,64 @@ export function RunData({
   );
 
   return (
-    <section aria-labelledby="watch" className="pt-4">
-      <h2 id="watch" className="text-lg font-semibold">
-        From your watch
-      </h2>
-      {figures.length > 0 && (
-        <dl className="mt-3 grid grid-cols-3 gap-4">
-          {figures.map((f) => (
-            <div key={f.label}>
-              <dt className="text-xs text-muted">{f.label}</dt>
-              <dd className="mt-0.5 text-lg font-semibold">
-                {f.value} <span className="text-sm font-normal text-muted">{f.unit}</span>
-              </dd>
-            </div>
-          ))}
-        </dl>
+    <>
+      {matched && workout}
+
+      {splits.length > 0 && (
+        <Part
+          title="Splits"
+          note={fastest && `Fastest: km ${fastest.km}, ${pace(fastest.pace_s_per_km)}`}
+        >
+          <Splits splits={splits} target={runBand} />
+        </Part>
       )}
 
-      <div className="mt-8 flex flex-col gap-10">
-        {matched && workout}
+      {paceValues.length > 1 && recorded.pace_s_per_km !== null && (
+        <Part title="Pace" note={paceNote}>
+          <LineChart
+            kind="pace"
+            label={`Pace along ${km(details.points.at(-1)!.distance_m)} km${
+              fastest ? `, fastest kilometre ${fastest.km} at ${pace(fastest.pace_s_per_km)} per km` : ""
+            }.`}
+            average={recorded.pace_s_per_km}
+            series={paces}
+            domain={domainOf(paceValues, 15, chartBand)}
+            band={chartBand}
+            profile={profile}
+          />
+        </Part>
+      )}
 
-        {paceValues.length > 1 && recorded.pace_s_per_km !== null && (
-          <Part title="Pace" note={paceNote}>
-            <LineChart
-              kind="pace"
-              label={`Pace along ${km(details.points.at(-1)!.distance_m)} km${
-                fastest ? `, fastest kilometre ${fastest.km} at ${pace(fastest.pace_s_per_km)} per km` : ""
-              }.`}
-              average={recorded.pace_s_per_km}
-              series={paces}
-              domain={domainOf(paceValues, 15, chartBand)}
-              band={chartBand}
-              profile={profile}
-            />
-          </Part>
-        )}
+      {hrValues.length > 1 && recorded.avg_hr !== null && (
+        <Part
+          title="Heart rate"
+          note={hrBand && run?.zone ? `Shaded: ${zoneLabel(run.zone)} ${hrBand[0]}-${hrBand[1]}` : undefined}
+        >
+          <LineChart
+            kind="hr"
+            label={`Heart rate from ${Math.min(...hrValues)} to ${Math.max(...hrValues)} bpm.`}
+            average={recorded.avg_hr}
+            series={hrs}
+            domain={domainOf(hrValues, 5, hrBand)}
+            band={hrBand}
+          />
+        </Part>
+      )}
 
-        {hrValues.length > 1 && recorded.avg_hr !== null && (
-          <Part
-            title="Heart rate"
-            note={hrBand && run?.zone ? `Shaded: ${zoneLabel(run.zone)} ${hrBand[0]}-${hrBand[1]}` : undefined}
-          >
-            <LineChart
-              kind="hr"
-              label={`Heart rate from ${Math.min(...hrValues)} to ${Math.max(...hrValues)} bpm.`}
-              average={recorded.avg_hr}
-              series={hrs}
-              domain={domainOf(hrValues, 5, hrBand)}
-              band={hrBand}
-            />
-          </Part>
-        )}
+      {hrValues.length > 1 && (
+        <Part title="Time in zones" note="Lowest heart rate on the left">
+          <ZoneTime bands={zoneTime(details.points, plan.zones)} planned={run?.zone} />
+        </Part>
+      )}
 
-        {hrValues.length > 1 && (
-          <Part title="Time in zones" note="Lowest heart rate on the left">
-            <ZoneTime bands={zoneTime(details.points, plan.zones)} planned={run?.zone} />
-          </Part>
-        )}
+      {unmatched && workout}
 
-        {unmatched && workout}
-
-        {hasLaps && (
-          <Part title="Laps" note={kinds ? "Named from their pace" : "As your watch recorded them"}>
-            <Laps laps={details.laps} kinds={kinds} target={repBand} />
-          </Part>
-        )}
-
-        {splits.length > 0 && (
-          <Part
-            title="Splits"
-            note={`${runBand ? "Longer bar is faster, green on target" : "Longer bar is faster"}${
-              fastest ? `. Fastest: km ${fastest.km}, ${pace(fastest.pace_s_per_km)}` : ""
-            }`}
-          >
-            <Splits splits={splits} target={runBand} />
-          </Part>
-        )}
-      </div>
-    </section>
+      {hasLaps && (
+        <Part title="Laps" note={kinds ? "Named from their pace" : "As your watch recorded them"}>
+          <Laps laps={details.laps} kinds={kinds} target={repBand} />
+        </Part>
+      )}
+    </>
   );
 }
 
@@ -174,7 +147,7 @@ function Part({ title, note, children }: { title: string; note?: string; childre
   return (
     <section>
       <div className="mb-3">
-        <h3 className="font-semibold">{title}</h3>
+        <h2 className="text-lg font-semibold">{title}</h2>
         {note && <p className="text-sm text-muted">{note}</p>}
       </div>
       {children}

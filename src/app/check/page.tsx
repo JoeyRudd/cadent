@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { BackLink } from "@/components/BackLink";
-import { Arrow, Chevron } from "@/components/Chevron";
-import { FOCUS_RING, ICON_BUTTON } from "@/components/iconButton";
+import { Chevron } from "@/components/Chevron";
+import { HeroWords } from "@/components/Hero";
+import { FOCUS_RING } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
+import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { changedPlan } from "@/lib/changes";
 import { checkPlan } from "@/lib/check";
 import { ago, dayLabel, shortDate } from "@/lib/format";
@@ -20,24 +21,11 @@ type WeekFindings = { index: number; start: string; findings: Finding[] };
 
 export default function Check({ searchParams }: PageProps<"/check">) {
   return (
-    <main className="mx-auto max-w-md px-4 py-8">
-      <Suspense fallback={<FindingsPlaceholder />}>
+    <main className={PAGE}>
+      <Suspense fallback={<PagePlaceholder />}>
         <Findings searchParams={searchParams} />
       </Suspense>
     </main>
-  );
-}
-
-/** Empty blocks the size of the title, summary and first weeks, so the page doesn't jump when the findings stream in. */
-function FindingsPlaceholder() {
-  return (
-    <div aria-hidden="true">
-      <div className="h-14" />
-      <div className="mt-6 space-y-4">
-        <div className="h-28 rounded-card bg-surface" />
-        <div className="h-48 rounded-card bg-surface" />
-      </div>
-    </div>
   );
 }
 
@@ -49,7 +37,7 @@ async function Findings({ searchParams }: { searchParams: Promise<Record<string,
   const user = await verifySession();
   const today = localDate(new Date(), user.timeZone);
   const current = changedPlan(user.id, today);
-  if (!current) return <NoPlan />;
+  if (!current) return <NoPlan title="Plan check" />;
   const { plan, history } = current;
   const findings = checkPlan(plan, history, today, current.from);
   const weeks = plan.weeks
@@ -59,59 +47,49 @@ async function Findings({ searchParams }: { searchParams: Promise<Record<string,
     })
     .filter((week) => week.findings.length > 0);
 
-  return (
-    <>
-      <header className="flex items-center gap-3">
-        <BackLink
-          href={from === "settings" ? "/settings" : "/week"}
-          label={from === "settings" ? "Back to Settings" : "Back to Week"}
-          className={ICON_BUTTON}
-        >
-          <Arrow />
-        </BackLink>
-        <div>
-          <p className="text-sm text-muted">Plan check</p>
-          <h1 className="text-2xl font-semibold">{plan.name}</h1>
-        </div>
-      </header>
-
-      <div className="mt-6 space-y-4">
-        <Summary findings={findings} synced={current.synced} />
-        {weeks.map((week) => (
-          <Week key={week.index} week={week} />
-        ))}
-      </div>
-    </>
-  );
-}
-
-// `synced`: when Garmin last synced. Long runs to come count what was run up to then, so a stale sync shows here.
-function Summary({ findings, synced }: { findings: Finding[]; synced?: string }) {
   const warnings = findings.filter((f) => f.severity === "warning").length;
   const errors = findings.length - warnings;
   const parts = [count(warnings, "warning"), count(errors, "error")].filter(Boolean);
 
   return (
-    <section className="rounded-card bg-surface p-6">
-      <p className="text-4xl font-semibold">{findings.length === 0 ? "Plan looks safe" : parts.join(", ")}</p>
-      <p className="mt-2 text-muted">
-        {findings.length === 0
-          ? "The plan passes every safety rule."
-          : "Checked against the safety rules. Errors need a change to the plan."}
-      </p>
-      <p className="mt-2 text-sm text-muted">
-        {synced ? `Counts your runs up to the last Garmin sync, ${ago(synced, new Date())}, then the plan.` : "Not synced with Garmin yet, so only the plan counts."}
-      </p>
-    </section>
+    <>
+      <Top
+        narrow
+        back={from === "settings" ? { href: "/settings", label: "Back to Settings" } : { href: "/week", label: "Back to Week" }}
+        title={plan.name}
+      >
+        <HeroWords
+          over="Plan check"
+          title={findings.length === 0 ? "Plan looks safe" : parts.join(", ")}
+          details={[
+            findings.length === 0
+              ? "The plan passes every safety rule."
+              : "Checked against the safety rules. Errors need a change to the plan.",
+          ]}
+        />
+      </Top>
+      <Sheet narrow>
+        {weeks.map((week) => (
+          <Week key={week.index} week={week} />
+        ))}
+        {/* When Garmin last synced: long runs to come count what was run up to then, so a stale sync shows here. */}
+        <p className="text-sm text-muted">
+          {current.synced
+            ? `Counts your runs up to the last Garmin sync, ${ago(current.synced, new Date())}, then the plan.`
+            : "Not synced with Garmin yet, so only the plan counts."}
+        </p>
+      </Sheet>
+    </>
   );
 }
 
 function Week({ week }: { week: WeekFindings }) {
   return (
-    <section className="rounded-card bg-surface p-4">
-      <h2 className="font-semibold">
-        Week {week.index} <span className="font-normal text-muted">· {weekRange(week.start)}</span>
-      </h2>
+    <section>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-lg font-semibold">Week {week.index}</h2>
+        <p className="text-sm text-muted">{weekRange(week.start)}</p>
+      </div>
       <ul className="mt-3 space-y-3">
         {week.findings.map((finding) => (
           <FindingRow key={`${finding.day} ${finding.code}`} finding={finding} />
@@ -131,7 +109,7 @@ function FindingRow({ finding }: { finding: Finding }) {
         aria-hidden
       />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">
+        <p className="font-medium">
           {dayLabel(finding.day)}{" "}
           <span
             className={`ml-1 ${error ? "text-warning" : "text-off-plan"}`}

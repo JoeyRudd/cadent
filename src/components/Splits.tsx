@@ -8,57 +8,49 @@ function climb(m: number | null): string {
   return m > 0 ? `+${m}` : m < 0 ? `−${-m}` : "0";
 }
 
-// Kilometre splits: pace with a bar (longer is faster), heart rate and climb. `target` is the plan's
-// [fast, slow] pace; with one, each bar says whether the split was on it, in colour and in words.
+// Kilometre splits: pace, heart rate and climb. `target` is the plan's [fast, slow] pace; with one, each
+// split says whether it was on it.
 export function Splits({ splits, target }: { splits: Split[]; target?: [number, number] }) {
-  // Full kilometres set the scale; a short last split's pace is too rough to stretch it.
-  const full = splits.filter((s) => s.distance_m >= 1000);
-  const paces = (full.length > 0 ? full : splits).map((s) => s.pace_s_per_km);
-  const [fastest, slowest] = [Math.min(...paces), Math.max(...paces)];
-
   return (
-    <table className="w-full text-sm">
+    <table className="w-full">
       <caption className="sr-only">Kilometre splits</caption>
       <thead className="text-xs text-muted">
         <tr>
-          <th scope="col" className="pb-2 text-left font-medium">Km</th>
-          <th scope="col" className="pb-2 pr-3 text-right font-medium">Pace</th>
-          <th scope="col" className="pb-2">
-            <span className="sr-only">Pace bar</span>
+          <th scope="col" className="pb-1.5 text-left font-normal">Km</th>
+          <th scope="col" className={`pb-1.5 text-right font-normal ${target ? "pr-10" : ""}`}>
+            Pace
           </th>
-          <th scope="col" className="pb-2 text-right font-medium">HR</th>
-          <th scope="col" className="pb-2 pl-3 text-right font-medium">Climb</th>
+          <th scope="col" className="pb-1.5 text-right font-normal">Heart rate</th>
+          <th scope="col" className="pb-1.5 text-right font-normal">Climb</th>
         </tr>
       </thead>
       <tbody>
         {splits.map((split) => {
-          // A third of the width for the slowest split, all of it for the fastest.
-          const pace_s = Math.min(slowest, Math.max(fastest, split.pace_s_per_km));
-          const width = slowest > fastest ? 33 + (67 * (slowest - pace_s)) / (slowest - fastest) : 100;
-          const onTarget = target && split.pace_s_per_km >= target[0] && split.pace_s_per_km <= target[1];
-          // A short last split is drawn quietly: its pace is too rough to compare.
+          // A short last split stays quiet: its pace is too rough to compare.
           const partial = split.distance_m < 1000;
-          const bar = partial ? "bg-line" : !target ? "bg-accent" : onTarget ? "bg-on-plan" : "bg-off-plan";
           return (
-            <tr key={split.km} className="border-t border-line/60">
-              <th scope="row" className="py-2.5 pr-2 text-left font-medium">
-                {split.distance_m < 1000 ? km(split.distance_m) : split.km}
+            <tr key={split.km} className="h-10">
+              <th scope="row" className="text-left font-normal text-muted">
+                {partial ? km(split.distance_m) : split.km}
               </th>
-              <td className={`py-2.5 pr-3 text-right ${partial ? "text-muted" : "font-semibold"}`}>
+              <td className={`text-right ${partial ? "text-muted" : "font-semibold"}`}>
                 {pace(split.pace_s_per_km)}
+                {target && <PaceWord pace_s={partial ? undefined : split.pace_s_per_km} target={target} />}
               </td>
-              <td className="w-full py-2.5 pr-3">
-                <div className={`h-1.5 rounded-full ${bar}`} style={{ width: `${width}%` }} />
-                {target && !partial && <span className="sr-only">{onTarget ? "On target" : "Off target"}</span>}
-              </td>
-              <td className="py-2.5 text-right">{split.avg_hr ?? "–"}</td>
-              <td className="py-2.5 pl-3 text-right text-muted">{climb(split.elev_change_m)}</td>
+              <td className="text-right">{split.avg_hr ?? "–"}</td>
+              <td className="text-right text-muted">{climb(split.elev_change_m)}</td>
             </tr>
           );
         })}
       </tbody>
     </table>
   );
+}
+
+/** A pace against the plan's [fast, slow]. Takes the same room without one, so the paces beside it line up. */
+function PaceWord({ pace_s, target: [fast, slow] }: { pace_s?: number; target: [number, number] }) {
+  const word = pace_s === undefined ? undefined : pace_s < fast ? "Fast" : pace_s > slow ? "Slow" : "On";
+  return <span className="inline-block w-10 text-left">{word && <Pill label={word} onPlan={word === "On"} />}</span>;
 }
 
 /** A small on-plan or off-plan word beside a figure: "On", "Slow", "High". Coloured text, no chip. */
@@ -78,17 +70,17 @@ const LAP_NAMES: Record<LapKind, string> = {
 export function Laps({ laps, kinds, target }: { laps: Lap[]; kinds?: LapKind[]; target?: [number, number] }) {
   let rep = 0;
   return (
-    <table className="w-full text-sm">
+    <table className="w-full">
       <caption className="sr-only">Laps</caption>
       <thead className="text-xs text-muted">
         <tr>
-          <th scope="col" className="pb-2 text-left font-medium">Lap</th>
-          <th scope="col" className="pb-2 text-right font-medium">Km</th>
-          <th scope="col" className="pb-2 text-right font-medium">Time</th>
-          <th scope="col" className={`pb-2 text-right font-medium ${target ? "pr-10" : ""}`}>
+          <th scope="col" className="pb-1.5 text-left font-normal">Lap</th>
+          <th scope="col" className="pb-1.5 text-right font-normal">Km</th>
+          <th scope="col" className="pb-1.5 text-right font-normal">Time</th>
+          <th scope="col" className={`pb-1.5 text-right font-normal ${target ? "pr-10" : ""}`}>
             Pace
           </th>
-          <th scope="col" className="pb-2 text-right font-medium">HR</th>
+          <th scope="col" className="pb-1.5 text-right font-normal">Heart</th>
         </tr>
       </thead>
       <tbody>
@@ -97,26 +89,18 @@ export function Laps({ laps, kinds, target }: { laps: Lap[]; kinds?: LapKind[]; 
           const lapPace = lap.distance_m > 0 ? Math.round(lap.duration_s / (lap.distance_m / 1000)) : undefined;
           const name = kind === "rep" ? `Rep ${++rep}` : kind ? LAP_NAMES[kind] : String(n + 1);
           const quiet = kind !== undefined && kind !== "rep";
-          const onPace = kind === "rep" && target && lapPace !== undefined && lapPace >= target[0] && lapPace <= target[1];
           return (
-            <tr key={n} className={`border-t border-line/60 ${quiet ? "text-muted" : ""}`}>
-              <th scope="row" className={`py-2.5 text-left ${quiet ? "font-normal" : "font-medium"}`}>
+            <tr key={n} className={`h-10 ${quiet ? "text-muted" : ""}`}>
+              <th scope="row" className={`text-left ${quiet ? "font-normal" : "font-medium"}`}>
                 {name}
               </th>
-              <td className="py-2.5 text-right">{km(lap.distance_m)}</td>
-              <td className="py-2.5 text-right">{clock(lap.duration_s)}</td>
-              <td className={`py-2.5 text-right ${quiet ? "" : "font-semibold"}`}>
+              <td className="text-right">{km(lap.distance_m)}</td>
+              <td className="text-right">{clock(lap.duration_s)}</td>
+              <td className={`text-right ${quiet ? "" : "font-semibold"}`}>
                 {lapPace !== undefined ? pace(lapPace) : "–"}
-                {/* A fixed slot for the word, so the paces still line up on rows without one. */}
-                {target && (
-                  <span className="inline-block w-10 text-left">
-                    {kind === "rep" && (
-                      <Pill label={onPace ? "On" : lapPace! < target[0] ? "Fast" : "Slow"} onPlan={!!onPace} />
-                    )}
-                  </span>
-                )}
+                {target && <PaceWord pace_s={kind === "rep" ? lapPace : undefined} target={target} />}
               </td>
-              <td className="py-2.5 text-right">{lap.avg_hr ?? "–"}</td>
+              <td className="text-right">{lap.avg_hr ?? "–"}</td>
             </tr>
           );
         })}

@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AuthForm } from "@/components/AuthForm";
+import { PAGE, PagePlaceholder } from "@/components/Page";
 import { currentUser } from "@/lib/session";
 
 import { signIn } from "./actions";
@@ -12,8 +13,8 @@ export const metadata: Metadata = { title: "Sign in · Cadent" };
 
 export default function Login({ searchParams }: PageProps<"/login">) {
   return (
-    <main className="mx-auto max-w-md px-5 py-7">
-      <Suspense fallback={<div aria-hidden="true" className="h-80 rounded-card bg-surface" />}>
+    <main className={PAGE}>
+      <Suspense fallback={<PagePlaceholder />}>
         <Form searchParams={searchParams} />
       </Suspense>
     </main>

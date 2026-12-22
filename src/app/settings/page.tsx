@@ -3,13 +3,14 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AppearancePicker } from "@/components/AppearancePicker";
-import { Chevron } from "@/components/Chevron";
 import { ClaudeConnect } from "@/components/ClaudeConnect";
 import { GarminConnect } from "@/components/GarminConnect";
-import { ROW_LINK, TEXT_BUTTON } from "@/components/iconButton";
+import { HeroWords } from "@/components/Hero";
+import { FOCUS_RING, RAISED_BUTTON } from "@/components/iconButton";
+import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { PlanImport } from "@/components/PlanImport";
 import { type Option, SavedSelectRow } from "@/components/SelectRow";
-import { SETTINGS_ROW, SettingsGroup, SettingsSummary } from "@/components/SettingsGroup";
+import { SettingsGroup } from "@/components/SettingsGroup";
 import { planFindings } from "@/lib/changes";
 import { dayLabel } from "@/lib/format";
 import { garminAccount } from "@/lib/garmin";
@@ -23,25 +24,11 @@ import { savePrefs, saveTimeZone } from "./actions";
 
 export default function SettingsPage() {
   return (
-    <main className="mx-auto max-w-md px-5 py-7 md:max-w-3xl">
-      <h1 className="text-2xl font-semibold">Settings</h1>
-      <Suspense fallback={<SettingsPlaceholder />}>
+    <main className={PAGE}>
+      <Suspense fallback={<PagePlaceholder />}>
         <Settings />
       </Suspense>
     </main>
-  );
-}
-
-/** Empty blocks the size of the groups, so the page doesn't jump when they stream in. */
-function SettingsPlaceholder() {
-  return (
-    <div aria-hidden="true">
-      {["h-44", "h-26", "h-52", "h-20"].map((height) => (
-        <div key={height} className="mt-7 pt-7 md:mt-10 md:grid md:grid-cols-3 md:gap-8 md:pt-0">
-          <div className={`rounded-card bg-surface md:col-span-2 md:col-start-2 ${height}`} />
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -51,52 +38,79 @@ async function Settings() {
   const user = await verifySession();
   return (
     <>
-      <TrainingPlan user={user} />
-      <Connections userId={user.id} />
-      <Preferences user={user} />
-      <SettingsGroup title="Account">
-        <SettingsSummary name={user.name} detail={user.email}>
-          <form action={signOut}>
-            <button type="submit" className={`-mr-3 cursor-pointer whitespace-nowrap ${TEXT_BUTTON}`}>
-              Sign out
-            </button>
-          </form>
-        </SettingsSummary>
-      </SettingsGroup>
+      <Top title="Settings">
+        <TrainingPlan user={user} />
+      </Top>
+      <Sheet className="md:grid-cols-2 md:items-start md:gap-x-12">
+        <Connections userId={user.id} />
+        <Preferences user={user} />
+        <section>
+          <h2 className="text-lg font-semibold">Account</h2>
+          <div className="mt-1 flex min-h-14 items-center gap-3">
+            <div className="min-w-0 flex-1 wrap-anywhere">
+              <p className="font-medium">{user.name}</p>
+              <p className="text-sm text-muted">{user.email}</p>
+            </div>
+            <form action={signOut}>
+              <button
+                type="submit"
+                className={`h-11 cursor-pointer rounded-full bg-soft px-5 text-sm font-semibold whitespace-nowrap active:opacity-80 ${FOCUS_RING}`}
+              >
+                Sign out
+              </button>
+            </form>
+          </div>
+        </section>
+      </Sheet>
     </>
   );
 }
 
 function TrainingPlan({ user }: { user: SessionUser }) {
   const plan = getPlan(user.id);
-  const weeks = plan?.weeks.length;
+  if (!plan) {
+    return (
+      <HeroWords over="Training plan" title="No plan yet" details={["Import one to see today’s run, your week and a safety check."]}>
+        <PlanImport replacing={false} />
+      </HeroWords>
+    );
+  }
+  const weeks = plan.weeks.length;
   return (
-    <SettingsGroup title="Training plan">
-      {plan && (
-        <SettingsSummary name={plan.name} detail={`${weeks} ${weeks === 1 ? "week" : "weeks"} · Race ${dayLabel(plan.race.date)}`} />
-      )}
-      {plan && (
-        <Link href="/check?from=settings" className={`${SETTINGS_ROW} ${ROW_LINK}`}>
-          <span className="flex-1">Plan check</span>
+    <HeroWords
+      over="Training plan"
+      title={plan.name}
+      line={`Race on ${dayLabel(plan.race.date)}`}
+      details={[
+        <>
+          {weeks} {weeks === 1 ? "week" : "weeks"}
           <CheckResult user={user} />
-          <Chevron />
+        </>,
+      ]}
+    >
+      <div className="grid grid-cols-2 gap-2.5">
+        <Link href="/check?from=settings" className={RAISED_BUTTON}>
+          Plan check
         </Link>
-      )}
-      <PlanImport replacing={plan !== undefined} />
-    </SettingsGroup>
+        <PlanImport replacing />
+      </div>
+    </HeroWords>
   );
 }
 
-/** What the safety rules say about the plan, in a word or two. */
+/** What the safety rules say about the plan, in a few words after its length. */
 function CheckResult({ user }: { user: SessionUser }) {
   const findings = planFindings(user.id, localDate(new Date(), user.timeZone));
   if (!findings) return null;
-  if (findings.length === 0) return <span className="text-muted">Looks safe</span>;
+  if (findings.length === 0) return ", and the plan looks safe";
   const errors = findings.some((f) => f.severity === "error");
   return (
-    <span className={errors ? "text-warning" : "text-off-plan"}>
-      {findings.length === 1 ? "1 safety note" : `${findings.length} safety notes`}
-    </span>
+    <>
+      {", "}
+      <span className={errors ? "text-warning" : "text-off-plan"}>
+        {findings.length === 1 ? "1 safety note" : `${findings.length} safety notes`}
+      </span>
+    </>
   );
 }
 

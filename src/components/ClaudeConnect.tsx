@@ -45,7 +45,7 @@ export function ClaudeConnect({ mcpUrl, connected }: { mcpUrl?: string; connecte
             <li>In Claude, choose Add custom connector, name it Cadent and paste it.</li>
             <li>Press Connect, then Allow Claude on the page Cadent opens.</li>
           </ol>
-          <div className="flex items-center gap-1 rounded-button bg-bg py-0.5 pr-1 pl-3.5">
+          <div className="flex items-center gap-1 rounded-button bg-soft py-0.5 pr-1 pl-3.5">
             <p className="min-w-0 flex-1 py-2 text-sm break-all">{mcpUrl}</p>
             <button type="button" onClick={copy} aria-label={copied ? "Copied" : "Copy address"} className={TEXT_BUTTON}>
               {copied ? "Copied" : "Copy"}

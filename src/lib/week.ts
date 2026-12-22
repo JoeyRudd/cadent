@@ -208,3 +208,31 @@ export function planTotals(
     };
   });
 }
+
+/** Weeks the week chart shows, and how many of them come before the one being looked at. */
+const CHART_WEEKS = 12;
+const CHART_BEFORE = 9;
+
+/** The weeks around the one starting `start` for the week chart: what was run in weeks gone by, what's planned from `thisWeek` on. */
+export function chartWeeks(
+  plan: Plan,
+  activities: Activity[],
+  start: string,
+  thisWeek: string,
+): { start: string; distance_m: number; planned: boolean }[] {
+  const at = plan.weeks.findIndex((w) => w.start === start);
+  const from = Math.max(0, Math.min(at - CHART_BEFORE, plan.weeks.length - CHART_WEEKS));
+  const shown = { ...plan, weeks: plan.weeks.slice(from, from + CHART_WEEKS) };
+  return planTotals(shown, activities).map((w) => {
+    const planned = w.start >= thisWeek;
+    return { start: w.start, distance_m: planned ? w.planned_m : w.actual_m, planned };
+  });
+}
+
+/** Round gridlines from zero to a little over `max`, so the chart fits whoever is running: 18 → 0, 10, 20; 48 → 0, 20, 40, 60. */
+export function gridFromZero(max: number): number[] {
+  const scales = [5, 10, 20, 25, 50, 100].flatMap((step) => [2, 3, 4].map((n) => ({ step, n })));
+  const fits = scales.filter(({ step, n }) => step * n >= max * 1.05);
+  const { step, n } = fits.reduce((a, b) => (b.step * b.n < a.step * a.n || (b.step * b.n === a.step * a.n && b.n < a.n) ? b : a), fits[0] ?? { step: 100, n: 4 });
+  return Array.from({ length: n + 1 }, (_, i) => i * step);
+}

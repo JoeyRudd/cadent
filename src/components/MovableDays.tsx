@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition, type PointerEvent, type ReactNode } from "react";
 
+import { SavedNotes } from "@/components/SafetyNote";
 import type { MoveResult } from "@/lib/moves";
 
 // How far a finger travels before a press on a grip counts as a drag rather than a tap.
@@ -16,7 +17,7 @@ type Drag = { from: string; li: HTMLElement; startY: number; scrollY: number; mo
  * The Week page's days as a list where a run is dragged by its grip onto another day. `children` are the
  * <li data-date> rows; a run's grip is a link marked `data-drag` with its day, so a tap (or Enter) opens
  * the run's move picker, the way to move without dragging. Dropping on a day with a run swaps the two.
- * `disabled` turns dragging off, and its hint with it, while the days are being edited some other way.
+ * `disabled` turns dragging off while the days are being edited some other way.
  */
 export function MovableDays({
   action,
@@ -83,7 +84,6 @@ export function MovableDays({
 
   return (
     <>
-      {!disabled && <p className="text-sm text-muted">Drag a run by its grip to another day. Drop it on a run and the two swap.</p>}
       <ol
         ref={list}
         onPointerDown={onPointerDown}
@@ -97,24 +97,11 @@ export function MovableDays({
           e.stopPropagation();
         }}
         aria-busy={pending}
-        className={`mt-2 divide-y divide-line rounded-card border border-line bg-surface transition-opacity ${pending ? "opacity-60" : ""}`}
+        className={`-mx-3 mt-2 transition-opacity ${pending ? "opacity-60" : ""}`}
       >
         {children}
       </ol>
-      {result && "error" in result && (
-        <p role="alert" className="mt-2 text-sm text-off-plan">
-          {result.error}
-        </p>
-      )}
-      {result && "warnings" in result && (
-        <div role="status" className="mt-2 space-y-1">
-          {result.warnings.map((warning) => (
-            <p key={warning} className="text-sm text-warning">
-              {warning}
-            </p>
-          ))}
-        </div>
-      )}
+      <SavedNotes result={result} />
     </>
   );
 }
