@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import type { Activity } from "./activities";
-import { autoMoves, moveChoices, moveError, moveWarnings, saveMove, saveMoves, savedMoves, withMoves } from "./moves";
+import { autoMoves, moveChoices, moveError, moveWarnings, saveMove, saveMoves, savedMoves, warningsIfMoved, withMoves } from "./moves";
 import { sessionsOn, type Plan, type Session } from "./plan";
 import { weekOf } from "./week";
 
@@ -149,6 +149,19 @@ describe("moveWarnings", () => {
   it("flags a long run the day after a full-body lift", () => {
     const moved = withMoves(PLAN, { "2026-10-29": "2026-10-30", "2026-10-31": "2026-10-29" });
     expect(moveWarnings(moved, "2026-10-29")).toContainEqual(expect.stringMatching(/full-body/));
+  });
+});
+
+describe("warningsIfMoved", () => {
+  it("says before a move what moveWarnings says after it", () => {
+    for (const day of ["2026-10-26", "2026-10-28", "2026-10-30", "2026-11-01"]) {
+      const swap = runOn(PLAN, day) ? { [day]: "2026-10-31" } : {};
+      expect(warningsIfMoved(PLAN, "2026-10-31", day)).toEqual(moveWarnings(withMoves(PLAN, { "2026-10-31": day, ...swap }), day));
+    }
+  });
+
+  it("warns about filling the rest day", () => {
+    expect(warningsIfMoved(PLAN, "2026-10-28", "2026-10-30")[0]).toMatch(/rest day/);
   });
 });
 

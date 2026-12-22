@@ -99,10 +99,10 @@ export function headline(
   return { value: dist(amounts.distance_m, prefs.units), unit: prefs.units };
 }
 
-/** A run's headline number and unit, and its backup: "65" "min" "~10.0 km" by time, "10.0" "km" "65 min" by distance. */
+/** A run's headline number and unit, and its backup: "65" "min" "about 10.0 km" by time, "10.0" "km" "65 min" by distance. */
 export function target(run: Run, prefs: Prefs = DEFAULT_PREFS): { value: string; unit: string; backup?: string } {
   const byTime = prefs.measure === "time" && run.duration_s !== undefined;
-  const backup = byTime ? `~${distance(run.distance_m, prefs.units)}` : run.duration_s !== undefined ? runTime(run.duration_s) : undefined;
+  const backup = byTime ? `about ${distance(run.distance_m, prefs.units)}` : run.duration_s !== undefined ? runTime(run.duration_s) : undefined;
   return { ...headline(run, prefs), backup };
 }
 

@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { syncNow } from "@/app/actions";
 import { ICON_BUTTON } from "@/components/iconButton";
 
-// Round icon button beside Settings: pull from Garmin now instead of waiting for the hourly sync.
+// Round icon button at the foot of Today: pull from Garmin now instead of waiting for the hourly sync.
 export function SyncButton() {
   const [error, sync, pending] = useActionState(syncNow, undefined);
 
@@ -35,7 +35,7 @@ export function SyncButton() {
         role="status"
         className={
           error
-            ? "absolute top-full right-0 z-10 mt-2 w-56 rounded-card bg-off-plan-soft p-3 text-sm text-off-plan"
+            ? "absolute right-0 bottom-full z-10 mb-2 w-56 rounded-card bg-off-plan-soft p-3 text-sm text-off-plan"
             : "sr-only"
         }
       >

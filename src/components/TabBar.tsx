@@ -41,9 +41,8 @@ const TABS = [
   },
 ];
 
-// Bottom tabs floating over the page as one rounded bar, clear of the screen edge and the home indicator,
-// thumb-reachable on a phone: an icon over a label (labels make icons recognisable), and the current tab
-// marked by a filled pill as well as colour. The page shows faintly through it, so you keep your place.
+// Bottom tabs along the screen edge in the same colour as a page's sheet, so the two read as one surface:
+// an icon over a label (labels make icons recognisable), the current tab in the accent, heavier.
 // Client-side only to read the current path.
 // The path isn't known while prerendering a route like /run/[date], so the bar renders without
 // a highlighted tab until it streams in.
@@ -58,8 +57,14 @@ export function TabBar() {
 function ActiveTabs() {
   const pathname = usePathname();
   const from = useSearchParams().get("from");
-  // Nowhere to go before signing in.
-  if (pathname === "/login" || pathname === "/signup") return null;
+  // Nowhere to go before signing in: only the bar's colour, so the sheet runs to the bottom of the screen.
+  if (pathname === "/login" || pathname === "/signup") {
+    return (
+      <div aria-hidden="true" className="fixed inset-x-0 bottom-0 bg-surface pb-safe">
+        <div className="h-20" />
+      </div>
+    );
+  }
   // A run belongs to the tab it was opened from; Plan check is reached from Week or Settings, Last night from Today.
   if (pathname.startsWith("/run/")) return <Tabs active={from === "week" ? "/week" : "/"} />;
   if (pathname === "/night") return <Tabs active="/" />;
@@ -69,14 +74,14 @@ function ActiveTabs() {
 
 function Tabs({ active }: { active?: string }) {
   return (
-    <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-10 px-4 pb-safe">
-      <ul className="pointer-events-auto mx-auto mb-2 flex max-w-xs gap-1 rounded-full border border-line bg-surface/90 p-1.5 shadow-lg backdrop-blur-md">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 bg-surface pb-safe">
+      <ul className="mx-auto flex h-20 max-w-md items-center px-4">
         {TABS.map((tab) => (
           <li key={tab.href} className="flex-1">
             <Link
               href={tab.href}
               aria-current={active === tab.href ? "page" : undefined}
-              className={`group relative isolate flex h-14 flex-col items-center justify-center gap-0.5 rounded-full ${FOCUS_RING}`}
+              className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded-card active:opacity-70 ${FOCUS_RING}`}
             >
               <Tab active={active === tab.href} label={tab.label} icon={tab.icon} />
             </Link>
@@ -93,11 +98,7 @@ function Tab({ active, label, icon }: { active: boolean; label: string; icon: Re
   const on = active || pending;
   return (
     <>
-      <span
-        className={`absolute inset-0 -z-10 rounded-full transition-colors group-active:bg-bg ${on ? "bg-accent-soft" : ""}`}
-        aria-hidden="true"
-      />
-      <span className={`flex items-center justify-center ${on ? "text-accent-ink" : "text-muted"}`}>
+      <span className={`flex items-center justify-center ${on ? "text-accent" : "text-muted"}`}>
         <svg
           aria-hidden="true"
           className="size-6"
@@ -111,7 +112,7 @@ function Tab({ active, label, icon }: { active: boolean; label: string; icon: Re
           {icon}
         </svg>
       </span>
-      <span className={`text-xs ${on ? "font-semibold text-accent-ink" : "font-medium text-muted"}`}>{label}</span>
+      <span className={`text-xs ${on ? "font-semibold text-accent" : "font-medium text-muted"}`}>{label}</span>
     </>
   );
 }

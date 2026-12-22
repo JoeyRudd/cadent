@@ -34,7 +34,7 @@ export function NightMeasures({ trend, night, timeZone }: { trend: Trend; night?
 
   return (
     <>
-      <fieldset className="grid grid-cols-3 gap-1 rounded-card bg-surface p-1">
+      <fieldset className="-mx-3 grid grid-cols-3 gap-1 md:col-span-2">
         <legend className="sr-only">Measure to show</legend>
         {tabs.map((tab) => {
           const selected = tab.measure === measure;
@@ -45,7 +45,7 @@ export function NightMeasures({ trend, night, timeZone }: { trend: Trend; night?
             >
               <input type="radio" name="measure" value={tab.measure} checked={selected} onChange={() => setMeasure(tab.measure)} className="sr-only" />
               <span className={`text-xs ${selected ? "font-semibold text-accent-ink" : "text-muted"}`}>{tab.label}</span>
-              <span className="text-2xl font-semibold">
+              <span className="text-xl font-semibold">
                 {tab.value ?? "-"}
                 {tab.value !== null && <span className={`text-sm font-medium ${selected ? "text-accent-ink" : "text-muted"}`}> {tab.unit}</span>}
               </span>

@@ -6,13 +6,14 @@ import type { LiftResult } from "@/app/week/actions";
 import { Segmented } from "@/components/ChoicePicker";
 import { TEXT_BUTTON } from "@/components/iconButton";
 import { MovableDays } from "@/components/MovableDays";
+import { SavedNotes } from "@/components/SafetyNote";
 import type { MoveResult } from "@/lib/moves";
 import { shortDate } from "@/lib/format";
 
 type LiftAction = (prev: LiftResult | undefined, form: FormData) => Promise<LiftResult>;
 
-/** One day: its row as the page drew it, its run's drag grip if it has a run that can move, and its lift's kind. */
-export type ShownDay = { date: string; row: ReactNode; grip?: ReactNode; lift?: string };
+/** One day: whether it's today, its row as the page drew it, its run's drag grip if it has a run that can move, and its lift's kind. */
+export type ShownDay = { date: string; today: boolean; row: ReactNode; grip?: ReactNode; lift?: string };
 
 /**
  * The Week page's days under a "Days" heading. Runs move by drag; "Edit lifts" swaps the grips for a
@@ -33,9 +34,9 @@ export function WeekDays({
   const [result, setResult] = useState<LiftResult>();
 
   return (
-    <>
-      <div className="mt-4 flex items-center justify-between">
-        <h2 className="font-semibold">Days</h2>
+    <section>
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">Days</h2>
         <button
           type="button"
           onClick={() => {
@@ -47,37 +48,27 @@ export function WeekDays({
           {editing ? "Done" : "Edit lifts"}
         </button>
       </div>
-      {editing && <p className="text-sm text-muted">Pick a lift for each day. Each change saves straight away.</p>}
+      <p className="text-sm text-muted">
+        {editing ? "Pick a lift for each day. Each change saves straight away." : "Drag a run by its dots to move it. Two runs swap."}
+      </p>
       <MovableDays action={moveAction} disabled={editing}>
         {days.map((d) => (
           <li
             key={d.date}
             data-date={d.date}
-            className="relative bg-surface first:rounded-t-card last:rounded-b-card data-dragging:z-10 data-dragging:shadow-lg data-dragging:ring-2 data-dragging:ring-accent data-drop:bg-accent-soft"
+            className={`relative rounded-card data-dragging:z-10 data-dragging:bg-surface data-dragging:shadow-lg data-dragging:ring-2 data-dragging:ring-accent data-drop:ring-2 data-drop:ring-accent ${d.today ? "bg-accent-soft" : ""}`}
           >
             <div className="flex">
               <div className="min-w-0 flex-1">{d.row}</div>
-              {!editing && d.grip}
+              {/* A day without a grip keeps its room, so every row's right side lines up. */}
+              {editing ? <span className="w-3" /> : (d.grip ?? <span className="w-11" />)}
             </div>
             {editing && <LiftPicker date={d.date} lift={d.lift} names={names} action={liftAction} onResult={setResult} />}
           </li>
         ))}
       </MovableDays>
-      {result && "error" in result && (
-        <p role="alert" className="mt-2 text-sm text-off-plan">
-          {result.error}
-        </p>
-      )}
-      {result && "warnings" in result && result.warnings.length > 0 && (
-        <div role="status" className="mt-2 space-y-1">
-          {result.warnings.map((warning) => (
-            <p key={warning} className="text-sm text-warning">
-              {warning}
-            </p>
-          ))}
-        </div>
-      )}
-    </>
+      <SavedNotes result={result} />
+    </section>
   );
 }
 
@@ -116,7 +107,7 @@ function LiftPicker({
       value={shown}
       onPick={pick}
       disabled={pending}
-      className={`mx-4 mb-3 bg-bg transition-opacity ${pending ? "opacity-60" : ""}`}
+      className={`mx-3 mb-3 transition-opacity ${pending ? "opacity-60" : ""}`}
     />
   );
 }

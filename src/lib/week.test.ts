@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { activitiesBetween, type Activity } from "./activities";
 import { TABLES } from "./scope";
 import type { Plan } from "./plan";
-import { dayParam, dayStatus, mondayOf, neighbourWeeks, planTotals, weekBounds, weekOf } from "./week";
+import { addDays, chartWeeks, dayParam, dayStatus, gridFromZero, mondayOf, neighbourWeeks, planTotals, weekBounds, weekOf } from "./week";
 
 // One week, so editing data/plan.json never breaks these tests.
 const plan: Plan = {
@@ -187,6 +187,45 @@ describe("planTotals", () => {
       activity("2026-10-28", 5000, "cycling"),
     ];
     expect(planTotals(plan, activities)[0].actual_m).toBe(19000);
+  });
+});
+
+describe("chartWeeks", () => {
+  const long: Plan = {
+    ...plan,
+    weeks: Array.from({ length: 20 }, (_, i) => {
+      const start = addDays("2026-10-26", i * 7);
+      return { index: i + 1, start, cutback: false, sessions: [{ date: start, kind: "run" as const, type: "easy" as const, distance_m: 10_000 + i }] };
+    }),
+  };
+  const monday = (i: number) => addDays("2026-10-26", i * 7);
+
+  it("shows what was run in weeks gone by and the plan from this week on", () => {
+    const ran = [{ id: "1", date: monday(9), type: "running", distance_m: 7000, duration_s: 2700, avg_hr: null }];
+    const weeks = chartWeeks(long, ran, monday(10), monday(10));
+    expect(weeks).toHaveLength(12);
+    expect(weeks[0].start).toBe(monday(1));
+    expect(weeks[8]).toEqual({ start: monday(9), distance_m: 7000, planned: false });
+    expect(weeks[9]).toEqual({ start: monday(10), distance_m: 10_010, planned: true });
+  });
+
+  it("stays inside the plan at both ends, and takes a plan shorter than the chart", () => {
+    expect(chartWeeks(long, [], monday(0), monday(0))[0].start).toBe(monday(0));
+    expect(chartWeeks(long, [], monday(19), monday(0)).map((w) => w.start)).toEqual(Array.from({ length: 12 }, (_, i) => monday(8 + i)));
+    expect(chartWeeks(plan, [], "2026-10-26", "2026-10-26")).toHaveLength(1);
+  });
+});
+
+describe("gridFromZero", () => {
+  it("starts at zero and ends just over the biggest week", () => {
+    expect(gridFromZero(18)).toEqual([0, 10, 20]);
+    expect(gridFromZero(48)).toEqual([0, 20, 40, 60]);
+    expect(gridFromZero(92)).toEqual([0, 50, 100]);
+  });
+
+  it("still has a scale with nothing run, or more than anyone runs", () => {
+    expect(gridFromZero(0)).toEqual([0, 5, 10]);
+    expect(gridFromZero(1000)).toEqual([0, 100, 200, 300, 400]);
   });
 });
 

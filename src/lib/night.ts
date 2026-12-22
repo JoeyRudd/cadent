@@ -2,9 +2,8 @@
 
 import { hoursMinutes } from "./format";
 
-/** Garmin's sleep stages, from lightest to deepest: the order they're drawn in. */
-export const STAGES = ["awake", "rem", "light", "deep"] as const;
-export type Stage = (typeof STAGES)[number];
+/** Garmin's sleep stages. */
+export type Stage = "awake" | "rem" | "light" | "deep";
 
 /** A reading at a time, in epoch seconds. */
 export type Reading = [t_s: number, value: number];
@@ -45,9 +44,12 @@ export function smooth(readings: Reading[], window_s: number): Reading[] {
 /** The overnight measures the Last night page shows, one at a time. */
 export type Measure = "hrv" | "sleep" | "rhr";
 
-/** Sleep against the usual: "1:55 short", "0:40 more". Half an hour either way is an ordinary night. */
+/** Half an hour more or less sleep than usual is an ordinary night. */
+export const ORDINARY_S = 1800;
+
+/** Sleep against the usual: "1:55 short", "0:40 more", or nothing for an ordinary night. */
 export function sleepNote(sleep_s: number | null, usual_s: number | null): { label: string; good: boolean } | undefined {
-  if (sleep_s === null || usual_s === null || Math.abs(sleep_s - usual_s) < 1800) return undefined;
+  if (sleep_s === null || usual_s === null || Math.abs(sleep_s - usual_s) < ORDINARY_S) return undefined;
   return { label: `${hoursMinutes(Math.abs(sleep_s - usual_s))} ${sleep_s < usual_s ? "short" : "more"}`, good: sleep_s > usual_s };
 }
 

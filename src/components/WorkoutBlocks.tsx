@@ -77,25 +77,46 @@ function targets(block: Block, units: Units, goalPace?: number): string {
   return parts.join(", ");
 }
 
-// A workout as it's planned, step by step: the amount in a column on the left, then the step, what to
-// hold and the recovery between reps. The main set's name is in the accent, as the part that matters.
-function Steps({ blocks, units, goalPace }: { blocks: Block[]; units: Units; goalPace?: number }) {
+/** One line of a session: how much, of what, and what to hold. `main` marks the part that matters. */
+export type Step = { amount: string; name: string; detail?: string; main?: boolean };
+
+// A session as it's planned, step by step: the amount in a column on the left, then the step, what to
+// hold and the recovery between reps. The main set stands out. `before` and `after` go around the blocks.
+export function SessionSteps({
+  blocks = [],
+  before = [],
+  after = [],
+  units,
+  goalPace,
+}: {
+  blocks?: Block[];
+  before?: Step[];
+  after?: Step[];
+  units: Units;
+  goalPace?: number;
+}) {
   const main = mainSet({ blocks });
+  const steps: Step[] = [
+    ...before,
+    ...blocks.map((block) => ({
+      amount: amount(block, units),
+      name: blockLabel(block).name,
+      detail: [targets(block, units, goalPace), block.recovery_s && `${duration(block.recovery_s)} easy jog between`].filter(Boolean).join(", "),
+      main: block === main,
+    })),
+    ...after,
+  ];
   return (
-    <ol className="divide-y divide-line">
-      {blocks.map((block, n) => {
-        const target = targets(block, units, goalPace);
-        return (
-          <li key={n} className="flex gap-3 py-3 first:pt-0 last:pb-0">
-            <p className="w-26 shrink-0 font-semibold">{amount(block, units)}</p>
-            <div>
-              <p className={block === main ? "font-semibold text-accent" : "font-medium"}>{blockLabel(block).name}</p>
-              {target && <p className="text-sm text-muted">{target}</p>}
-              {block.recovery_s && <p className="text-sm text-muted">{duration(block.recovery_s)} easy jog between reps</p>}
-            </div>
-          </li>
-        );
-      })}
+    <ol className="-mx-3">
+      {steps.map((step, n) => (
+        <li key={n} className={`flex min-h-14 items-center gap-3 rounded-card px-3 py-2 ${step.main ? "bg-accent-soft font-semibold" : ""}`}>
+          <p className={`w-24 shrink-0 text-sm ${step.main ? "" : "text-muted"}`}>{step.amount}</p>
+          <div>
+            <p>{step.name}</p>
+            {step.detail && <p className={`text-sm font-normal ${step.main ? "text-accent-ink" : "text-muted"}`}>{step.detail}</p>}
+          </div>
+        </li>
+      ))}
     </ol>
   );
 }
@@ -114,7 +135,7 @@ export function WorkoutBlocks({
   units: Units;
   goalPace?: number;
 }) {
-  if (!matched) return <Steps blocks={blocks} units={units} goalPace={goalPace} />;
+  if (!matched) return <SessionSteps blocks={blocks} units={units} goalPace={goalPace} />;
   return (
     <ol className="divide-y divide-line">
       {blocks.map((block, n) => {

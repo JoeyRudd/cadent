@@ -150,6 +150,11 @@ export function moveWarnings(moved: Plan, day: string): string[] {
     .map((f) => f.message);
 }
 
+/** moveWarnings as they would stand once the run on `from` is on `to`, swapped with a run already there: what the edit sheet shows before saving. */
+export function warningsIfMoved(moved: Plan, from: string, to: string): string[] {
+  return moveWarnings(withMoves(moved, { [from]: to, ...(runOn(moved, to) && { [to]: from }) }), to);
+}
+
 /** The user's plan with their saved changes, moves and lift days applied. Undefined before they've imported a plan; a database error throws. */
 export function savedPlan(userId: string, file = dbPath()): Plan | undefined {
   const written = getPlan(userId, file);

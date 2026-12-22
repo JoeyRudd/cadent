@@ -25,41 +25,52 @@ export async function saveCheckInFor(date: string, _prev: CheckInState, form: Fo
   return { saved: checkIn };
 }
 
-/** Moves the run now on `day` to the form's `to` day, then opens it there. Returns an error message instead when it can't. */
-export async function moveRunFor(day: string, _prev: string | undefined, form: FormData): Promise<string | undefined> {
+/** What saving the edit sheet did: why it couldn't, or the safety rules' notes, and the run's new day once it's on another. */
+export type SaveResult = { error: string } | { warnings: string[]; movedTo?: string };
+
+/**
+ * Saves the edit sheet for the run planned on `planned`, now on `day`: its length from the form's `distance_m`
+ * (or with `reset` the plan's own), then its day from `to`. Either can be left out. The safety rules can refuse
+ * the length (changes.ts), and then the run doesn't move either. With nothing to say about it, a moved run
+ * opens on its new day.
+ */
+export async function saveRunFor(day: string, planned: string, _prev: SaveResult | undefined, form: FormData): Promise<SaveResult> {
   const user = await verifySession();
-  const to = String(form.get("to"));
+  const warnings: string[] = [];
+  const to = form.get("to")?.toString();
+
+  if (form.has("distance_m") || form.has("reset")) {
+    const distance_m = form.has("reset") ? undefined : Number(form.get("distance_m"));
+    let result: ChangeResult;
+    try {
+      result = tryChange(user.id, planned, distance_m, localDate(new Date(), user.timeZone), day);
+    } catch (error) {
+      console.error("Couldn't change run", error);
+      return { error: "Couldn't save. Try again in a moment." };
+    }
+    if ("error" in result) return result;
+    warnings.push(...result.warnings);
+  }
+
+  if (to === undefined) {
+    // Outside the try: a saved change must never report a failure.
+    refresh();
+    return { warnings };
+  }
+
   let result: MoveResult;
   try {
     result = tryMove(user.id, day, to);
   } catch (error) {
     console.error("Couldn't move run", error);
-    return "Couldn't move the run. Try again in a moment.";
+    result = { error: "Couldn't move the run. Try again in a moment." };
   }
-  if ("error" in result) return result.error;
-  redirect(`/run/${to}`);
-}
-
-/**
- * Sets the length of the run planned on `planned`, now on `day`, to the form's `distance_m`, or with `reset`
- * puts it back to the plan's. The safety rules can refuse it (changes.ts).
- */
-export async function changeRunFor(
-  day: string,
-  planned: string,
-  _prev: ChangeResult | undefined,
-  form: FormData,
-): Promise<ChangeResult> {
-  const user = await verifySession();
-  const distance_m = form.get("reset") ? undefined : Number(form.get("distance_m"));
-  let result: ChangeResult;
-  try {
-    result = tryChange(user.id, planned, distance_m, localDate(new Date(), user.timeZone), day);
-  } catch (error) {
-    console.error("Couldn't change run", error);
-    return { error: "Couldn't save. Try again in a moment." };
+  if ("error" in result) {
+    // The length, saved above, stands: the page behind the sheet should show it.
+    refresh();
+    return result;
   }
-  // Outside the try: a saved change must never report a failure.
-  if ("warnings" in result) refresh();
-  return result;
+  // The rest-day notes were on the sheet before saving; the length's weren't, so they're shown before leaving.
+  if (warnings.length === 0) redirect(`/run/${to}`);
+  return { warnings, movedTo: to };
 }

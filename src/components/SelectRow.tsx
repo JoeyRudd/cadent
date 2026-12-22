@@ -24,7 +24,7 @@ export function SelectRow<T extends string>({
     <label
       className={`relative ${SETTINGS_ROW} hover:bg-bg has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-accent`}
     >
-      <span className="flex-1">{label}</span>
+      <span className="flex-1 font-medium">{label}</span>
       <span aria-hidden="true" className="truncate text-muted">
         {options.find((option) => option.value === value)?.label}
       </span>

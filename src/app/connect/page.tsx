@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { ClaudeApprove } from "@/components/ClaudeApprove";
+import { HeroWords } from "@/components/Hero";
+import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { checkAuthorize, connectorUrls, type AuthorizeRequest } from "@/lib/oauth";
 import { verifySession } from "@/lib/session";
 
@@ -15,8 +17,8 @@ const FIELDS = ["response_type", "client_id", "redirect_uri", "code_challenge", 
 // Claude's OAuth authorization endpoint (lib/oauth.ts). The signed-in user is whose data Claude gets.
 export default function Connect({ searchParams }: PageProps<"/connect">) {
   return (
-    <main className="mx-auto max-w-md px-5 py-7">
-      <Suspense fallback={<div aria-hidden="true" className="h-64 rounded-card bg-surface" />}>
+    <main className={PAGE}>
+      <Suspense fallback={<PagePlaceholder />}>
         <Approval searchParams={searchParams} />
       </Suspense>
     </main>
@@ -40,26 +42,30 @@ async function Approval({ searchParams }: Pick<PageProps<"/connect">, "searchPar
   if (request.state) cancel?.searchParams.set("state", request.state);
 
   return (
-    <section className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4.5">
-      <div>
-        <h1 className="text-xl font-semibold">Connect Claude</h1>
-        <p className="mt-1 text-sm text-muted">
-          Claude will use your own Claude plan to read your training plan, runs and sleep, and to move runs or change
-          their distance. The plan&apos;s safety rules still apply to every change.
-        </p>
-      </div>
-      {problem || !cancel ? (
-        <p role="alert" className="text-sm text-off-plan">
-          {problem}
-        </p>
-      ) : (
-        <>
-          <p className="text-sm text-ink">
-            Sends you back to <span className="font-semibold">{cancel.host}</span>.
+    <>
+      <Top narrow title="Cadent">
+        <HeroWords
+          over="Your training"
+          title="Connect Claude"
+          details={[
+            "Claude will use your own Claude plan to read your training plan, runs and sleep, and to move runs or change their distance. The plan’s safety rules still apply to every change.",
+          ]}
+        />
+      </Top>
+      <Sheet narrow className="gap-5">
+        {problem || !cancel ? (
+          <p role="alert" className="text-off-plan">
+            {problem}
           </p>
-          <ClaudeApprove request={request} allow={allow} cancel={cancel.toString()} />
-        </>
-      )}
-    </section>
+        ) : (
+          <>
+            <p>
+              Sends you back to <span className="font-semibold">{cancel.host}</span>.
+            </p>
+            <ClaudeApprove request={request} allow={allow} cancel={cancel.toString()} />
+          </>
+        )}
+      </Sheet>
+    </>
   );
 }

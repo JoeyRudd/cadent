@@ -9,8 +9,8 @@ export const PLOT = 268;
 export function ChartHeading({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <h2 className="font-semibold">{title}</h2>
-      <p className="text-sm text-muted">{children}</p>
+      <h2 className="text-lg font-semibold">{title}</h2>
+      <p className="text-right text-sm text-muted">{children}</p>
     </div>
   );
 }
@@ -27,6 +27,7 @@ export function Scrub({
   step,
   at,
   rest,
+  width = PLOT,
   onRead,
   children,
 }: {
@@ -37,11 +38,13 @@ export function Scrub({
   step: number;
   at: number | undefined;
   rest: number;
+  /** How much of the chart's width the readings take. */
+  width?: number;
   onRead: (at: number | undefined) => void;
   children: ReactNode;
 }) {
   const clamp = (v: number) => Math.min(max, Math.max(0, v));
-  const pick = (clientX: number, box: DOMRect) => onRead(clamp((((clientX - box.left) / box.width) * W * max) / PLOT));
+  const pick = (clientX: number, box: DOMRect) => onRead(clamp((((clientX - box.left) / box.width) * W * max) / width));
   return (
     <div
       role="slider"

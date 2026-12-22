@@ -1,121 +1,106 @@
 import Link from "next/link";
 
 import { Chevron } from "@/components/Chevron";
-import { OPEN_LINK } from "@/components/iconButton";
-import { dist, weekProgress, weekTotals, weekday, type Prefs } from "@/lib/format";
-import type { DayStatus, Week, WeekDay } from "@/lib/week";
+import { FOCUS_RING, ROW_LINK } from "@/components/iconButton";
+import { dist, runTime, weekTotals, weekday, type Prefs } from "@/lib/format";
+import type { Week, WeekDay } from "@/lib/week";
 
-// On and off plan as on the Week page's pills.
-const CIRCLES: Record<DayStatus, string> = {
-  done: "bg-on-plan-soft text-on-plan",
-  short: "bg-off-plan-soft text-off-plan",
-  over: "bg-off-plan-soft text-off-plan",
-  extra: "bg-off-plan-soft text-off-plan",
-  missed: "border border-dashed border-line text-muted",
-  rest: "border border-dashed border-line text-muted",
-  upcoming: "border border-muted text-ink",
-};
-
-/** What goes inside a day's circle: what's planned, what was run (minutes or distance), or a mark. */
-function circleText(day: WeekDay, prefs: Prefs): string {
-  if (day.status === "rest") return day.lifts.length > 0 ? "Lift" : "Off";
-  if (day.status === "missed") return "-";
-  // What was run once anything was (today stays "upcoming" until it ends), otherwise what's planned.
+/** A day's main figure: what was run once anything was (today stays "upcoming" until it ends), otherwise what's planned. */
+function figure(day: WeekDay, prefs: Prefs): string {
+  if (day.runs.length === 0 && day.recorded === 0) return day.lifts.length > 0 ? "Lift" : "Rest";
   const ran = day.recorded > 0;
-  if (prefs.measure === "time") return String(Math.round((ran ? day.duration_s : day.planned_s) / 60));
+  if (prefs.measure === "time") return runTime(ran ? day.duration_s : day.planned_s).split(" ")[0];
   return dist(ran ? day.actual_m : day.planned_m, prefs.units);
 }
 
-/** How far along the week is (weekTotals' percent), by time or by distance. */
-export function WeekBar({ percent, prefs }: { percent: number; prefs: Prefs }) {
-  return (
-    <div
-      role="progressbar"
-      aria-label={prefs.measure === "time" ? "Running time this week" : "Distance this week"}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(percent)}
-      className="h-2 overflow-hidden rounded-full bg-line"
-    >
-      {/* The fill width is data, so it can't be a class. */}
-      <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
-    </div>
-  );
+/** Whether everything the day planned is done: its run on plan, or on a day without one, its lift. */
+function isDone(day: WeekDay): boolean {
+  return day.status === "done" || (day.status === "rest" && day.lifts.length > 0 && day.lifted >= day.lifts.length);
 }
 
-// This week at a glance: done against the plan, then one circle per day that opens its run.
+// This week at a glance: done against the plan, then a column per day that opens its run.
 export function WeekStrip({ week, today, prefs }: { week: Week; today: string; prefs: Prefs }) {
   const totals = weekTotals(week, prefs);
+  // Until there's a run to count, what the week holds says more than "0:00 of 5:05 h".
+  const started = week.actual_m > 0;
+  const lifts = week.lifts_planned > 0 ? `${week.lifts_planned} lifts` : "";
 
   return (
-    <section className="flex flex-col gap-3.5">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold">This week</h2>
-        <Link
-          href="/week"
-          className={`-my-2 -mr-2 flex min-h-11 items-center gap-1 rounded-button px-2 text-sm font-medium text-accent ${OPEN_LINK}`}
-        >
-          Week {week.index}
+    <section className="flex flex-col gap-3">
+      <Link href="/week" className={`-m-3 flex items-start gap-1 rounded-card p-3 ${ROW_LINK}`}>
+        <div className="flex-1">
+          <h2 className="text-lg font-semibold">
+            {started ? `${totals.done} of ${totals.planned} ${totals.unit}` : `${week.runs_planned} runs${lifts && `, ${lifts}`}`}
+          </h2>
+          <p className="text-sm text-muted">
+            {started
+              ? `${week.runs_done} of ${week.runs_planned} runs${lifts && `, ${week.lifts_done} of ${lifts}`}`
+              : `${totals.planned} ${totals.unit} of running${week.lifts_done > 0 ? `, ${week.lifts_done} of ${lifts} done` : ""}`}
+          </p>
+        </div>
+        <span className="flex items-center gap-1 pt-1 text-sm text-muted">
+          This week
           <Chevron />
-        </Link>
-      </div>
+        </span>
+      </Link>
 
-      <div>
-        <p className="flex items-baseline gap-1.5">
-          <span className="text-4xl font-semibold tracking-tight">{totals.done}</span>
-          <span className="text-muted">
-            of {totals.planned} {totals.unit}
-          </span>
-        </p>
-        <p className="mt-0.5 text-sm text-muted">
-          {weekProgress(week, today, prefs)} · {week.runs_done} of {week.runs_planned} runs
-          {week.lifts_planned > 0 && `, ${week.lifts_done} of ${week.lifts_planned} lifts`}
-        </p>
-      </div>
-
-      <WeekBar percent={totals.percent} prefs={prefs} />
-
-      <ol className="-mx-2 grid grid-cols-7">
+      <ol className="-mx-3 grid grid-cols-7">
         {week.days.map((day) => {
           const isToday = day.date === today;
-          const liftDay = day.lifts.length > 0;
-          const circle = (
+          const isRunDay = day.runs.length > 0 || day.recorded > 0;
+          const offPlan = day.status === "short" || day.status === "over" || day.status === "extra";
+          const column = `flex min-h-20 flex-col items-center gap-0.5 rounded-card py-2.5 ${isToday ? "bg-accent-soft" : ""}`;
+          const content = (
             <>
-              <span aria-hidden="true" className="text-xs text-muted">
-                {weekday(day.date).charAt(0)}
+              <span aria-hidden="true" className={`flex items-center gap-0.5 text-xs ${isToday ? "font-semibold" : "text-muted"}`}>
+                {weekday(day.date)}
+                {isDone(day) && <Check />}
               </span>
-              {/* Colour carries the status on screen; say it in words for screen readers. */}
+              {/* Colour and the tick carry the status on screen; say it in words for screen readers. */}
               <span className="sr-only">
                 {weekday(day.date)}, {isToday ? "today, " : ""}
-                {day.status}
-                {liftDay ? ", lift" : ""}:
+                {isDone(day) ? "done" : day.status}:
               </span>
               <span
-                className={`flex size-9.5 items-center justify-center rounded-full text-xs font-semibold ${
-                  isToday ? "bg-accent text-on-accent" : CIRCLES[day.status]
+                className={`leading-6 ${isRunDay ? "text-lg font-semibold" : "text-xs text-muted"} ${
+                  offPlan ? "text-off-plan" : day.status === "missed" ? "text-muted line-through" : ""
                 }`}
               >
-                {circleText(day, prefs)}
+                {figure(day, prefs)}
               </span>
-              {/* A run day's lift goes under its circle; a rest day's is in the circle itself. */}
-              {day.status !== "rest" && liftDay && <span className="text-xs text-muted">Lift</span>}
+              {/* The lift by its first word: "Upper", "Legs", "Full". */}
+              {day.lifts.length > 0 && <span className="text-xs font-medium">{day.lifts[0].name.split(/[ -]/)[0]}</span>}
             </>
           );
-          const column = "flex min-h-11 flex-col items-center gap-1.5 py-1";
           return (
             <li key={day.date}>
-              {day.runs.length > 0 || day.recorded > 0 ? (
-                <Link href={`/run/${day.date}`} className={`${column} rounded-button ${OPEN_LINK}`}>
-                  {circle}
+              {isRunDay ? (
+                <Link href={`/run/${day.date}`} className={`${column} ${isToday ? FOCUS_RING : ROW_LINK}`}>
+                  {content}
                 </Link>
               ) : (
-                <div className={column}>{circle}</div>
+                <div className={column}>{content}</div>
               )}
             </li>
           );
         })}
       </ol>
-      {prefs.measure === "time" && <p className="text-xs text-muted">Minutes per day.</p>}
     </section>
+  );
+}
+
+function Check() {
+  return (
+    <svg
+      className="size-3 text-accent"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
   );
 }

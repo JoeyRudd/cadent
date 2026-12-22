@@ -3,7 +3,7 @@ type Option<T> = { value: T; label: string };
 const COLUMNS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4" };
 
 // Two to four choices as one segmented control. Native radios, visually hidden: one tab stop and
-// arrow keys for free. `className` sets the track: its background (bg-bg by default) and spacing.
+// arrow keys for free. `className` sets the track: its background (bg-soft by default) and spacing.
 export function Segmented<T extends string>({
   legend,
   name,
@@ -11,26 +11,26 @@ export function Segmented<T extends string>({
   value,
   onPick,
   disabled,
-  className = "bg-bg",
+  className = "",
 }: {
   legend: string;
   name: string;
-  options: Option<T>[];
+  options: readonly Option<T>[];
   value: T | undefined;
   onPick: (value: T) => void;
   disabled?: boolean;
   className?: string;
 }) {
   return (
-    <fieldset disabled={disabled} className={`grid gap-1 rounded-button p-1 ${COLUMNS[options.length]} ${className}`}>
+    <fieldset disabled={disabled} className={`grid gap-1 rounded-full bg-soft p-1 ${COLUMNS[options.length]} ${className}`}>
       <legend className="sr-only">{legend}</legend>
       {options.map((option) => {
         const selected = value === option.value;
         return (
           <label
             key={option.value}
-            className={`flex h-11 cursor-pointer items-center justify-center rounded-button text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-accent ${
-              selected ? "bg-accent text-on-accent" : "text-muted"
+            className={`flex h-11 cursor-pointer items-center justify-center rounded-full text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-accent ${
+              selected ? "bg-action text-on-action" : "text-muted"
             }`}
           >
             <input

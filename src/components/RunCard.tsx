@@ -1,14 +1,17 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/iconButton";
+import { HeroFigure } from "@/components/Hero";
+import { PRIMARY_BUTTON, RAISED_BUTTON } from "@/components/iconButton";
 import { StatusWord } from "@/components/StatusWord";
+import { amount, GOAL_PACE } from "@/components/WorkoutBlocks";
 import {
-  blockLabel,
   changedNote,
   distance,
+  duration,
   extraLabel,
   headline,
+  mainSet,
   paceIn,
   paceTarget,
   perUnit,
@@ -18,17 +21,17 @@ import {
   timeAndPace,
   zoneLabel,
   type Prefs,
+  type Units,
 } from "@/lib/format";
-import type { Lift, Plan, Run } from "@/lib/plan";
+import { goalPace, type Lift, type Plan, type Run } from "@/lib/plan";
 import type { WeekDay } from "@/lib/week";
 
-// Today's run as the hero card: its time or distance (prefs) is the number that matters. Once the run
-// has synced, `done` says how it went; `lift` is the day's strength session, `lifted` whether Garmin
-// recorded one. `children` go at the bottom (what's next, once this one is done).
+// Today's run at the top of Today: its time or distance (prefs) is the number that matters, then what to
+// hold. Once the run has synced, `done` says how it went; `lift` is the day's strength session, `lifted`
+// whether Garmin recorded one. `children` go at the bottom (what's next, once this one is done).
 export function RunCard({
   run,
-  zones,
-  number,
+  plan,
   done,
   lift,
   lifted,
@@ -36,86 +39,65 @@ export function RunCard({
   children,
 }: {
   run: Run;
-  zones: Plan["zones"];
-  /** "Run 3 of 4". */
-  number?: string;
+  plan: Plan;
   done?: Pick<WeekDay, "actual_m" | "duration_s" | "pace_s_per_km" | "status">;
   lift?: Lift;
   lifted?: boolean;
   prefs: Prefs;
   children?: ReactNode;
 }) {
-  const range = run.zone ? zones[run.zone] : undefined;
-  // The targets to hold to, until the run is done.
-  const pills = done
-    ? []
-    : [
-        run.zone && `${zoneLabel(run.zone)}${range ? ` · ${range[0]}-${range[1]} bpm` : ""}`,
-        run.pace_s_per_km !== undefined && paceTarget(run.pace_s_per_km, prefs.units),
-        ...(run.extras ?? []).map((extra) => `+ ${extraLabel(extra)}`),
-      ].filter((pill): pill is string => !!pill);
-  // Once run, what was done leads and the plan steps back to the line beneath.
+  // Once run, what was done leads and the plan steps back to the words beside it.
   const { value, unit, backup } = done ? doneFigure(run, done, prefs) : target(run, prefs);
-  const changed = changedNote(run, prefs.units);
+  const { key, notes } = done ? { key: doneDetail(run, done, prefs), notes: [] } : toHold(run, plan, prefs.units);
+  const details = [
+    ...notes,
+    lift && (lifted ? `${lift.name} lift done` : `${lift.name} lift${lift.after_run ? " after" : ""}`),
+    changedNote(run, prefs.units),
+  ];
 
   return (
-    <section className="flex flex-col gap-3.5 rounded-card bg-accent-soft p-5.5 text-accent-ink">
-      <div className="flex items-baseline gap-2">
-        <p className="flex-1 text-sm font-medium">
-          Today · {runLabel(run)}
-          {number && <span className="font-normal"> · {number}</span>}
-        </p>
-        {done && <StatusWord status={done.status} />}
-      </div>
-
-      <div className="text-ink">
-        <p className="flex items-baseline gap-2">
-          <span className="text-7xl font-semibold leading-none tracking-tighter">{value}</span>
-          <span className="text-2xl font-medium">{unit}</span>
-        </p>
-        {backup && <p className="mt-1 text-accent-ink">{backup}</p>}
-      </div>
-      {changed && <p className="-mt-1.5 text-sm">{changed}</p>}
-
-      {pills.length > 0 && <p className="text-sm text-ink">{pills.join(" · ")}</p>}
-
-      {done && <p className="text-sm text-ink">{doneDetail(run, done, prefs)}</p>}
-
-      {run.blocks && !done && (
-        <ol className="space-y-3 border-t border-accent-ink/20 pt-4">
-          {run.blocks.map((block, i) => {
-            const { name, detail } = blockLabel(block, prefs.units);
-            return (
-              <li key={i} className="text-sm">
-                <p className="font-medium">{name}</p>
-                {detail && <p>{detail}</p>}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-
-      {lift && (
-        <p className="text-sm">
-          {lift.after_run ? `Lift after: ${lift.name}` : `Lift: ${lift.name}`}
-          {lifted && " · done"}
-        </p>
-      )}
-
-      <div className="flex gap-2">
+    <HeroFigure title={runLabel(run)} aside={done && <StatusWord status={done.status} />} value={value} unit={unit} backup={backup} line={key} details={details}>
+      <div className="flex gap-2.5">
         <Link href={`/run/${run.date}`} className={`flex flex-1 items-center justify-center ${PRIMARY_BUTTON}`}>
-          {done ? "See your run" : "See session details"}
+          {done ? "See your run" : "Session details"}
         </Link>
         {/* One tap to the edit sheet: a run still to do can change length, or move unless Cadent lined it up itself. */}
         {!done && (
-          <Link href={`/run/${run.date}#edit`} className={`bg-surface px-5 ${SECONDARY_BUTTON}`}>
+          <Link href={`/run/${run.date}#edit`} className={RAISED_BUTTON}>
             Edit
           </Link>
         )}
       </div>
       {children}
-    </section>
+    </HeroFigure>
   );
+}
+
+/** What to hold on a run still to do: the one line that matters, and the rest beneath it. */
+export function toHold(run: Run, plan: Plan, units: Units): { key?: string; notes: string[] } {
+  const extras = (run.extras ?? []).map((extra) => `Then ${extraLabel(extra).toLowerCase()}`);
+  const main = mainSet(run);
+  if (main) {
+    const pace = main.pace_s_per_km ?? run.pace_s_per_km ?? (GOAL_PACE.test(main.label) ? goalPace(plan) : undefined);
+    const hold = [
+      main.hr_ceiling && `under ${main.hr_ceiling} bpm`,
+      main.recovery_s && `${duration(main.recovery_s)} jog between`,
+    ].filter(Boolean);
+    // What comes before the main set, in the plan's words: "Warm-up and drills first".
+    const before = run.blocks!.slice(0, run.blocks!.indexOf(main)).map((block) => block.label.toLowerCase());
+    return {
+      key: `${amount(main, units)}${pace ? ` at ${paceTarget(pace, units)}` : ""}`,
+      notes: [hold.join(", "), before.length > 0 && `${new Intl.ListFormat("en-US").format(before)} first`, ...extras]
+        .filter((note): note is string => !!note)
+        .map((note) => note.charAt(0).toUpperCase() + note.slice(1)),
+    };
+  }
+  const range = run.zone ? plan.zones[run.zone] : undefined;
+  const zone = run.zone && zoneLabel(run.zone);
+  const pace = run.pace_s_per_km === undefined ? undefined : paceTarget(run.pace_s_per_km, units);
+  const steady = !pace && extras.length === 0 && "one steady effort";
+  const [key, ...rest] = [range && `${range[0]} to ${range[1]} bpm`, zone, pace, steady].filter((part): part is string => !!part);
+  return { key, notes: [rest.join(", "), ...extras].filter(Boolean) };
 }
 
 type Done = { actual_m: number; duration_s: number; pace_s_per_km: number | null };

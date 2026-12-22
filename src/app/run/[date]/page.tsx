@@ -3,62 +3,52 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AskClaude } from "@/components/AskClaude";
-import { BackLink } from "@/components/BackLink";
-import { Arrow } from "@/components/Chevron";
 import { CheckIn } from "@/components/CheckIn";
-import { EditRun } from "@/components/EditRun";
-import { MoveRun } from "@/components/MoveRun";
-import { Planned, UpNext } from "@/components/Planned";
-import { ICON_BUTTON } from "@/components/iconButton";
+import { EditRun, type EditDay } from "@/components/EditRun";
+import { Figure } from "@/components/Figure";
+import { HeroFigure, HeroWords, type Tone } from "@/components/Hero";
+import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Session, UpNext } from "@/components/Planned";
+import { toHold } from "@/components/RunCard";
+import { ROW_LINK } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { RunData } from "@/components/RunData";
-import { Tile, Verdict, type Tone } from "@/components/Tile";
 import { activitiesBetween, dayDetails, type Activity, type Details } from "@/lib/activities";
 import {
   changedNote,
   clock,
+  dayLabel,
   dist,
   distance,
+  headline,
   paceIn,
   paceTarget,
   perUnit,
   runTime,
   runLabel,
   shortDayLabel,
+  target,
   zoneLabel,
+  type Prefs,
   type Units,
 } from "@/lib/format";
 import { checkInOn } from "@/lib/checkins";
-import { canMove, currentPlan, moveChoices, moveWarnings } from "@/lib/moves";
+import { canMove, currentPlan, moveChoices, moveWarnings, warningsIfMoved } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
-import { isDay, localDate, nextRun } from "@/lib/plan";
-import { runDetail, type RunDetail } from "@/lib/run";
+import { isDay, localDate, nextRun, runOn, sessionsOn, type Run } from "@/lib/plan";
+import { runDetail, runStats, type Recorded, type RunDetail } from "@/lib/run";
 import { verifySession } from "@/lib/session";
 import { addDays, isRun, mondayOf, weekBounds } from "@/lib/week";
 
-import { changeRunFor, moveRunFor, saveCheckInFor } from "./actions";
+import { saveCheckInFor, saveRunFor } from "./actions";
 
 export default function RunPage({ params, searchParams }: PageProps<"/run/[date]">) {
   return (
-    <main className="mx-auto max-w-md px-5 py-7">
-      <Suspense fallback={<DetailPlaceholder />}>
+    <main className={PAGE}>
+      <Suspense fallback={<PagePlaceholder />}>
         <Detail params={params} searchParams={searchParams} />
       </Suspense>
     </main>
-  );
-}
-
-/** Empty blocks the size of the header, verdict, tiles and charts, so the page doesn't jump when the run streams in. */
-function DetailPlaceholder() {
-  return (
-    <div aria-hidden="true">
-      <div className="h-11" />
-      <div className="mt-4 space-y-3">
-        <div className="h-12" />
-        <div className="h-48" />
-        <div className="h-64" />
-      </div>
-    </div>
   );
 }
 
@@ -77,10 +67,10 @@ async function Detail({
   const user = await verifySession();
   const today = localDate(new Date(), user.timeZone);
   const moved = currentPlan(user.id, today);
-  if (!moved) return <NoPlan />;
+  if (!moved) return <NoPlan title={shortDayLabel(date)} />;
   const activities = dayActivities(user.id, date);
   const detail = runDetail(moved, activities, date, today);
-  const { run, planned_m, planned_s, byTime, recorded, status, zone, hr } = detail;
+  const { run, planned_m, planned_s, byTime, recorded, status } = detail;
   const { units } = user.prefs;
   // A day that goes by time is judged on time (statusOf), so its gap is in minutes. From the figures as
   // shown, so "5.2 km" against "5.0" always reads "+0.2".
@@ -94,8 +84,6 @@ async function Detail({
     gapText = `${Math.abs(gap).toFixed(1)} ${units}`;
   }
   const outcome = verdict(detail, gapText, units);
-  const judged = status === "done" || status === "short" || status === "over";
-  const gapNote = judged && { label: `${gap < 0 ? "-" : "+"}${gapText}`, onPlan: status === "done" };
   // Back goes to the week it was opened from, otherwise to Today.
   const back = from === "week" ? `/week?start=${weekBounds(moved, date)?.start ?? mondayOf(date)}` : "/";
 
@@ -105,7 +93,7 @@ async function Detail({
   const movable = run && canMove(moved, run, !!recorded);
   const edit = run && (lengthens || movable) && (
     <EditRun
-      action={changeRunFor.bind(null, date, run.planned_date ?? date)}
+      action={saveRunFor.bind(null, date, run.planned_date ?? date)}
       length={
         lengthens
           ? {
@@ -117,94 +105,119 @@ async function Detail({
             }
           : undefined
       }
-    >
-      {movable && (
-        <MoveRun
-          action={moveRunFor.bind(null, date)}
-          weeks={moveWeeks(user.id, date)}
-          current={date}
-          today={today}
-          plannedOn={run.planned_date}
-          warnings={moveWarnings(moved, date)}
-        />
-      )}
-    </EditRun>
+      move={movable ? { days: moveDays(user.id, run, today, user.prefs), current: date, today, plannedOn: run.planned_date } : undefined}
+    />
   );
   const after = run && !recorded ? nextRun(moved, date) : undefined;
+  const lift = sessionsOn(moved, date).find((s) => s.kind === "lift");
+  // "Run 2 of 4": where it comes in its week.
+  const runs = moved.weeks.find((w) => run && w.sessions.includes(run))?.sessions.filter((s) => s.kind === "run") ?? [];
+  const aside = run && `Run ${runs.indexOf(run) + 1} of ${runs.length}`;
+  const top = { narrow: true, back: { href: back, label: "Back" }, title: dayLabel(date), aside };
+  const claude = connectorUrls() && (run || recorded) && (
+    <AskClaude
+      question={
+        recorded
+          ? `Using Cadent, how did my run on ${date} go? Compare it with the plan, my splits, heart rate and sleep.`
+          : `Using Cadent, look at my ${run ? runLabel(run).toLowerCase() : ""} run on ${date}. Am I ready for it, or should I change it?`
+      }
+    />
+  );
 
+  if (recorded) {
+    const watch = detailsOn(user.id, activities);
+    const timed = run?.duration_s !== undefined ? recorded : { distance_m: recorded.distance_m };
+    const { value, unit } = headline(timed, user.prefs);
+    return (
+      <>
+        <Top {...top}>
+          <HeroFigure
+            title={run ? `${runLabel(run)}${status === "upcoming" ? "" : ", done"}` : "Run"}
+            value={value}
+            unit={unit}
+            backup={unit === units ? clock(recorded.duration_s) : distance(recorded.distance_m, units)}
+            line={outcome.title}
+            tone={outcome.tone}
+            details={[outcome.body, run && `The plan was ${byTime ? `${runTime(planned_s)}, about ` : ""}${distance(planned_m, units)}.`, run && changedNote(run, units)]}
+          >
+            {edit}
+          </HeroFigure>
+        </Top>
+        <Sheet narrow>
+          <Figures detail={detail} recorded={recorded} watch={watch} units={units} />
+          <CheckIn key={date} action={saveCheckInFor.bind(null, date)} saved={savedCheckIn(user.id, date)} />
+          <RunData details={watch} plan={moved} run={run} recorded={recorded} units={units} />
+          {claude}
+        </Sheet>
+      </>
+    );
+  }
+
+  if (!run) {
+    return (
+      <>
+        <Top {...top}>
+          <HeroWords over={shortDayLabel(date)} title={outcome.title} details={[outcome.body]} />
+        </Top>
+        <Sheet narrow>{lift && <p className="text-lg font-semibold">{lift.name} lift</p>}</Sheet>
+      </>
+    );
+  }
+
+  const hold = toHold(run, moved, units);
   return (
     <>
-      <header className="flex items-center gap-3">
-        <BackLink href={back} label="Back" className={ICON_BUTTON}>
-          <Arrow />
-        </BackLink>
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold">{run ? runLabel(run) : "Run"}</h1>
-          <p className="text-sm text-muted">{shortDayLabel(date)}</p>
-        </div>
-        {edit}
-      </header>
-
-      <div className="mt-5 space-y-4">
-        {/* Before a run the plan is the news; a verdict only when there's something to say (skipped, rest, under way). */}
-        {(recorded || !run || status === "missed") && <Verdict {...outcome} />}
-
-        {run && !recorded && <Planned run={run} plan={moved} date={date} today={today} prefs={user.prefs} />}
-
-        {recorded && (
-          <div className="grid grid-cols-2 gap-x-3 gap-y-1 px-1">
-            <Tile
-              label="Distance"
-              value={dist(recorded.distance_m, units)}
-              unit={units}
-              plan={run && [`Plan ${byTime ? "~" : ""}${distance(planned_m, units)}`, changedNote(run, units)].filter(Boolean).join(". ")}
-              note={!byTime && gapNote}
-            />
-            <Tile
-              label="Time"
-              value={clock(recorded.duration_s)}
-              plan={byTime ? `Plan ${runTime(planned_s)}` : undefined}
-              note={byTime && gapNote}
-            />
-            <Tile
-              label="Pace"
-              value={recorded.pace_s_per_km !== null ? paceIn(recorded.pace_s_per_km, units) : undefined}
-              unit={perUnit(units)}
-              plan={run?.pace_s_per_km !== undefined ? `Plan ${paceTarget(run.pace_s_per_km, units)}` : undefined}
-              note={
-                detail.pace && {
-                  label: { fast: "Faster", on: "On target", slow: "Slower" }[detail.pace],
-                  onPlan: detail.pace === "on",
-                }
-              }
-            />
-            <Tile
-              label="Avg heart rate"
-              value={recorded.avg_hr !== null ? String(recorded.avg_hr) : undefined}
-              unit="bpm"
-              plan={run?.zone && zone && `Plan ${zoneLabel(run.zone)} · ${zone[0]}-${zone[1]}`}
-              note={hr && { label: { below: "Below zone", in: "In zone", above: "Above zone" }[hr], onPlan: hr === "in" }}
-            />
-          </div>
-        )}
-
-        {recorded && <CheckIn key={date} action={saveCheckInFor.bind(null, date)} saved={savedCheckIn(user.id, date)} />}
-
-        {recorded && <RunData details={detailsOn(user.id, activities)} plan={moved} run={run} recorded={recorded} units={units} />}
-
-        {after && <UpNext run={after} prefs={user.prefs} />}
-
-        {connectorUrls() && (run || recorded) && (
-          <AskClaude
-            question={
-              recorded
-                ? `Using Cadent, how did my run on ${date} go? Compare it with the plan, my splits, heart rate and sleep.`
-                : `Using Cadent, look at my ${run ? runLabel(run).toLowerCase() : ""} run on ${date}. Am I ready for it, or should I change it?`
-            }
-          />
-        )}
-      </div>
+      <Top {...top}>
+        <HeroFigure
+          title={runLabel(run)}
+          {...target(run, user.prefs)}
+          {...(status === "missed" ? { line: outcome.title, tone: outcome.tone, details: [outcome.body] } : { line: hold.key, details: [...hold.notes, changedNote(run, units)] })}
+        >
+          {edit}
+        </HeroFigure>
+      </Top>
+      <Sheet narrow>
+        <Session run={run} lift={lift} plan={moved} prefs={user.prefs} />
+        {after && <UpNext run={after} prefs={user.prefs} className={ROW_LINK} />}
+        {claude}
+      </Sheet>
     </>
+  );
+}
+
+/** The finished run's figures against the plan's, with what the watch adds. */
+function Figures({
+  detail: { run, zone, hr, pace },
+  recorded,
+  watch,
+  units,
+}: {
+  detail: RunDetail;
+  recorded: Recorded;
+  watch?: Details;
+  units: Units;
+}) {
+  const stats = watch ? runStats(watch) : {};
+  return (
+    <section aria-label="Figures" className="grid grid-cols-3 gap-x-2 gap-y-5">
+      <Figure
+        value={recorded.pace_s_per_km === null ? null : paceIn(recorded.pace_s_per_km, units)}
+        unit={perUnit(units)}
+        label={pace ? { fast: "Pace, faster", on: "Pace, on target", slow: "Pace, slower" }[pace] : "Pace, average"}
+        off={pace !== undefined && pace !== "on"}
+        plan={run?.pace_s_per_km !== undefined ? `Plan ${paceTarget(run.pace_s_per_km, units)}` : undefined}
+      />
+      <Figure
+        value={recorded.avg_hr}
+        unit="bpm"
+        label={hr ? { below: "Heart, below zone", in: "Heart, in zone", above: "Heart, above zone" }[hr] : "Heart, average"}
+        off={hr !== undefined && hr !== "in"}
+        plan={run?.zone && zone && `${zoneLabel(run.zone)}, ${zone[0]}-${zone[1]}`}
+      />
+      {stats.climb_m !== undefined && <Figure value={stats.climb_m} unit="m" label="Climb, total" />}
+      {stats.max_hr !== undefined && <Figure value={stats.max_hr} unit="bpm" label="Heart, highest" />}
+      {stats.cadence_spm !== undefined && <Figure value={stats.cadence_spm} unit="spm" label="Cadence" />}
+    </section>
   );
 }
 
@@ -229,16 +242,34 @@ function detailsOn(userId: string, activities: Activity[]): Details | undefined 
 }
 
 /**
- * The run's week and the weeks either side, for the move picker. Moves are saved on top of the plan as the
- * runner placed it, without the runs Cadent lined up, so that's what's checked.
+ * The days `run` can go to, for the edit sheet: its week and the weeks either side, leaving out weeks already
+ * gone. Moves are saved on top of the plan as the runner placed it, without the runs Cadent lined up, so
+ * that's what's checked.
  */
-function moveWeeks(userId: string, date: string) {
+function moveDays(userId: string, run: Run, today: string, prefs: Prefs): EditDay[] {
+  const { date } = run;
   const placed = currentPlan(userId);
   const week = placed && weekBounds(placed, date);
   if (!week) return [];
   // Days Garmin recorded a run on: a run there is done, so it can't swap.
   const ran = activitiesBetween(userId, addDays(week.start, -7), addDays(week.end, 7)).filter(isRun);
-  return moveChoices(placed, date, new Set(ran.map((a) => a.date)));
+  const first = date < today ? date : today;
+  return moveChoices(placed, date, new Set(ran.map((a) => a.date)))
+    .filter((w) => addDays(w.start, 6) >= first)
+    .flatMap((w) => w.days)
+    .map((day) => {
+      const on = runOn(placed, day.date);
+      return {
+        ...day,
+        figure: on && (on.type === "race" ? "Race" : shortAmount(on, prefs)),
+        warnings: day.date === date ? moveWarnings(placed, date) : day.blocked ? [] : warningsIfMoved(placed, date, day.date),
+      };
+    });
+}
+
+/** A run's amount as a bare number: "120" minutes, or "8.0" by distance. */
+function shortAmount(run: Run, { measure, units }: Prefs): string {
+  return measure === "time" && run.duration_s !== undefined ? String(Math.round(run.duration_s / 60)) : dist(run.distance_m, units);
 }
 
 /** The check-in already saved for the day. A database error shows an empty form rather than failing the page. */

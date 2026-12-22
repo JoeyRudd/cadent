@@ -1,12 +1,10 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { BackLink } from "@/components/BackLink";
-import { Arrow } from "@/components/Chevron";
-import { ICON_BUTTON } from "@/components/iconButton";
+import { HeroWords, type Tone } from "@/components/Hero";
 import { NightMeasures } from "@/components/NightMeasures";
+import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { BADGES } from "@/components/Readiness";
-import { Verdict, type Tone } from "@/components/Tile";
 import { shortDayLabel, weekday } from "@/lib/format";
 import type { Night } from "@/lib/night";
 import { localDate } from "@/lib/plan";
@@ -19,23 +17,11 @@ const NIGHTS = 14;
 
 export default function NightPage() {
   return (
-    <main className="mx-auto max-w-md px-5 py-7">
-      <Suspense fallback={<NightPlaceholder />}>
+    <main className={PAGE}>
+      <Suspense fallback={<PagePlaceholder />}>
         <Night />
       </Suspense>
     </main>
-  );
-}
-
-/** Empty blocks the size of the header, verdict, measures and charts, so the page doesn't jump. */
-function NightPlaceholder() {
-  return (
-    <div aria-hidden="true" className="space-y-3">
-      <div className="h-11" />
-      <div className="h-12" />
-      <div className="h-24" />
-      <div className="h-96" />
-    </div>
   );
 }
 
@@ -75,27 +61,19 @@ async function Night() {
   const trend = trendOn(rows, day, NIGHTS);
   const night = nightDetail(user.id, day);
 
+  const { tone, title, body } = verdict(readiness);
+
   return (
     <>
-      <header className="flex items-center gap-3">
-        <BackLink href="/" label="Back" className={ICON_BUTTON}>
-          <Arrow />
-        </BackLink>
-        <div>
-          <h1 className="text-xl font-semibold">Last night</h1>
-          <p className="text-sm text-muted">
-            {weekday(addDays(day, -1))} night into {shortDayLabel(day)}
-          </p>
-        </div>
-      </header>
-
-      <div className="mt-4 space-y-3">
-        <Verdict {...verdict(readiness)} />
-
+      <Top back={{ href: "/", label: "Back" }} title={`${weekday(addDays(day, -1))} night into ${shortDayLabel(day)}`}>
+        {/* The words say it was a good night; only an off one takes a colour. */}
+        <HeroWords over="Last night" title={title} tone={tone === "off" ? "off" : "plain"} details={[body]} />
+      </Top>
+      <Sheet className="md:grid-cols-2 md:gap-12">
         {trend.nights.some((n) => n.hrv_ms !== null || n.sleep_s !== null || n.rhr !== null) && (
           <NightMeasures key={day} trend={trend} night={night} timeZone={user.timeZone} />
         )}
-      </div>
+      </Sheet>
     </>
   );
 }
