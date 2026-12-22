@@ -33,6 +33,7 @@ import {
   type Units,
 } from "@/lib/format";
 import { checkInOn } from "@/lib/checkins";
+import { checkDelete } from "@/lib/editdays";
 import { canMove, currentPlan, moveChoices, moveWarnings, warningsIfMoved } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
 import { isDay, localDate, nextRun, runOn, sessionsOn, type Run } from "@/lib/plan";
@@ -40,7 +41,7 @@ import { runDetail, runStats, type Recorded, type RunDetail } from "@/lib/run";
 import { verifySession } from "@/lib/session";
 import { addDays, isRun, mondayOf, weekBounds } from "@/lib/week";
 
-import { saveCheckInFor, saveRunFor } from "./actions";
+import { deleteRunFor, saveCheckInFor, saveRunFor } from "./actions";
 
 export default function RunPage({ params, searchParams }: PageProps<"/run/[date]">) {
   return (
@@ -91,6 +92,7 @@ async function Detail({
   // then run, to move back) can go to another day.
   const lengthens = run && !recorded && date >= today;
   const movable = run && canMove(moved, run, !!recorded);
+  const deletion = run && !recorded ? checkDelete(user.id, date, today) : undefined;
   const edit = run && (lengthens || movable) && (
     <EditRun
       action={saveRunFor.bind(null, date, run.planned_date ?? date)}
@@ -105,7 +107,8 @@ async function Detail({
             }
           : undefined
       }
-      move={movable ? { days: moveDays(user.id, run, today, user.prefs), current: date, today, plannedOn: run.planned_date } : undefined}
+      move={movable ? { days: moveDays(user.id, run, today, user.prefs), current: date, today, plannedOn: run.added ? undefined : run.planned_date } : undefined}
+      remove={deletion && "warnings" in deletion ? { action: deleteRunFor.bind(null, date), warnings: deletion.warnings } : undefined}
     />
   );
   const after = run && !recorded ? nextRun(moved, date) : undefined;

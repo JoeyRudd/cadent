@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
-import { moveRunTo, setLiftDay } from "@/app/week/actions";
+import { addRun, deleteRun, moveRunTo, restoreRun, setLiftDay } from "@/app/week/actions";
 import { AskClaude } from "@/components/AskClaude";
 import { Arrow, Chevron } from "@/components/Chevron";
 import { FOCUS_RING, PLAIN_ICON_BUTTON, ROW_LINK, TEXT_BUTTON } from "@/components/iconButton";
@@ -14,11 +14,13 @@ import { WeekDayRow } from "@/components/WeekDayRow";
 import { WeekDays } from "@/components/WeekDays";
 import { activitiesBetween } from "@/lib/activities";
 import { planFindings } from "@/lib/changes";
-import { dist, distance, METRES, paceIn, perUnit, runTime, shortDate, targetText, weekProgress, weeksAway, type Prefs } from "@/lib/format";
+import { deletedRuns } from "@/lib/editdays";
+import { dist, distance, METRES, paceIn, perUnit, runLabel, runTime, shortDate, targetText, weekProgress, weeksAway, type Prefs } from "@/lib/format";
 import { LIFT_NAMES, liftKind } from "@/lib/lifts";
-import { canMove, currentPlan } from "@/lib/moves";
+import { canDelete, canMove, currentPlan } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
+import { ADD_TYPES, newRun } from "@/lib/rundays";
 import { verifySession } from "@/lib/session";
 import { addDays, chartWeeks, dayParam, mondayOf, neighbourWeeks, weekBounds, weekOf, type Week } from "@/lib/week";
 
@@ -53,6 +55,7 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
   const { prev, next } = neighbourWeeks(plan, start);
   const last = plan.weeks[plan.weeks.length - 1].index;
   const { units } = user.prefs;
+  const deleted = deletedRuns(user.id, today);
 
   return (
     <>
@@ -101,11 +104,25 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
                 today: d.date === today,
                 row: <WeekDayRow day={d} isToday={d.date === today} prefs={user.prefs} />,
                 grip: d.runs.length > 0 && canMove(plan, d.runs[0], d.recorded > 0) ? <Grip date={d.date} /> : undefined,
+                canAdd: d.date >= today && d.runs.length === 0 && d.recorded === 0,
+                canDelete: d.runs.length > 0 && canDelete(plan, d.runs[0], d.recorded > 0),
+                choices: ADD_TYPES.map((type) => {
+                  const { distance_m, duration_s } = newRun(plan, type, d.date);
+                  return {
+                    type,
+                    label: type.charAt(0).toUpperCase() + type.slice(1),
+                    length: { distance_m, duration_s, byTime: user.prefs.measure === "time", units },
+                  };
+                }),
+                deleted: deleted.has(d.date) ? runLabel(deleted.get(d.date)!).toLowerCase() : undefined,
                 lift: d.lifts[0] && (liftKind(d.lifts[0].name) ?? d.lifts[0].name),
               }))}
               names={LIFT_NAMES}
               moveAction={moveRunTo}
               liftAction={setLiftDay}
+              addAction={addRun}
+              deleteAction={deleteRun}
+              restoreAction={restoreRun}
             />
             {connectorUrls() && (
               <AskClaude

@@ -8,6 +8,7 @@ import { autoLifts, savedLiftDays, withLifts } from "./lifts";
 import { allSessions, isDay, runOn, type Plan, type Run } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
 import { LONG_AFTER_FULL_BODY, REST_DAY, validate } from "./rules";
+import { savedRunDays, withRunDays } from "./rundays";
 import { TABLES } from "./scope";
 import { addDays, isRun, weekBounds } from "./week";
 
@@ -98,6 +99,11 @@ export function canMove(plan: Plan, run: Run, recorded: boolean): boolean {
   return !run.lined_up && !isRace(plan, run) && (!recorded || run.planned_date !== undefined);
 }
 
+/** Whether `run` can be deleted: not the race on race day, and not a run already done (`recorded`). */
+export function canDelete(plan: Plan, run: Run, recorded: boolean): boolean {
+  return !isRace(plan, run) && !recorded;
+}
+
 /**
  * Why the run now on `from` can't move to `to`, or undefined when it can. `moved` is the plan with moves
  * applied, `ran` the days Garmin recorded a run on. Any day of the plan will do; a run already on `to`
@@ -155,11 +161,12 @@ export function warningsIfMoved(moved: Plan, from: string, to: string): string[]
   return moveWarnings(withMoves(moved, { [from]: to, ...(runOn(moved, to) && { [to]: from }) }), to);
 }
 
-/** The user's plan with their saved changes, moves and lift days applied. Undefined before they've imported a plan; a database error throws. */
+/** The user's plan with the runs they added and deleted, and their saved changes, moves and lift days applied. Undefined before they've imported a plan; a database error throws. */
 export function savedPlan(userId: string, file = dbPath()): Plan | undefined {
   const written = getPlan(userId, file);
   if (!written) return undefined;
-  return withLifts(withMoves(withChanges(written, savedChanges(userId, file)), savedMoves(userId, file)), savedLiftDays(userId, file));
+  const edited = withChanges(withRunDays(written, savedRunDays(userId, file)), savedChanges(userId, file));
+  return withLifts(withMoves(edited, savedMoves(userId, file)), savedLiftDays(userId, file));
 }
 
 /** moveWarnings for `day` once a change is saved. A read error gives no notes: the change is saved, so it mustn't fail. */

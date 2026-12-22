@@ -13,9 +13,9 @@ vi.mock("next/cache", () => ({ refresh: () => {} }));
 
 const { syncNow } = await import("./actions");
 const { allow, disconnectClaude } = await import("./connect/actions");
-const { saveCheckInFor, saveRunFor } = await import("./run/[date]/actions");
+const { deleteRunFor, saveCheckInFor, saveRunFor } = await import("./run/[date]/actions");
 const { connect, disconnect, importPlanFrom, savePrefs, saveTimeZone } = await import("./settings/actions");
-const { moveRunTo, setLiftDay } = await import("./week/actions");
+const { addRun, deleteRun, moveRunTo, restoreRun, setLiftDay } = await import("./week/actions");
 
 const form = new FormData();
 
@@ -32,6 +32,10 @@ const GUARDED: Record<string, () => Promise<unknown>> = {
   saveTimeZone: () => saveTimeZone(form),
   savePrefs: () => savePrefs(form),
   setLiftDay: () => setLiftDay(undefined, form),
+  deleteRunFor: () => deleteRunFor("2026-11-03"),
+  addRun: () => addRun("2026-11-04", "easy", 5000),
+  deleteRun: () => deleteRun("2026-11-03"),
+  restoreRun: () => restoreRun("2026-11-03"),
   moveRunTo: () => moveRunTo("2026-11-03", "2026-11-04"),
 };
 

@@ -4,11 +4,11 @@
 // checks as the app: moveError for moves, the safety rules for distances (changes.ts).
 
 import { activitiesBetween, dayDetails } from "./activities";
-import { MAX_M, MIN_M, planFindings, tryChange } from "./changes";
+import { changedPlan, MAX_M, MIN_M, planFindings, tryChange } from "./changes";
 import { checkInOn } from "./checkins";
 import { currentPlan, LINED_UP, tryMove } from "./moves";
 import { isDay, runOn } from "./plan";
-import { getPlan, importCheckedPlan, NO_PLAN } from "./plans";
+import { importCheckedPlan, NO_PLAN } from "./plans";
 import { kmSplits, lapKinds, recentRuns, runDetail, runStats, zoneTime } from "./run";
 import { addDays, planTotals, weekBounds, weekOf } from "./week";
 import { readinessOn, wellnessBetween } from "./wellness";
@@ -70,7 +70,7 @@ const TOOLS: Tool[] = [
     name: "get_week",
     description:
       "One plan week, Monday to Sunday: each day's planned runs (type, distance, pace, zone, workout blocks) and lifts " +
-      "next to what Garmin recorded, the day's status, and any safety-rule findings. A moved run carries planned_date, and lined_up when Cadent placed it from what Garmin recorded.",
+      "next to what Garmin recorded, the day's status, and any safety-rule findings. A moved run carries planned_date, and lined_up when Cadent placed it from what Garmin recorded; one the runner added carries added.",
     inputSchema: { type: "object", properties: { date: day("Any day in the week. Defaults to today.") } },
     annotations: read,
     call: (args, today, userId) => {
@@ -197,7 +197,7 @@ const TOOLS: Tool[] = [
       const planned = runOn(current, date)?.planned_date ?? date;
       if (args.reset !== true) return tryChange(userId, planned, Number(args.distance_m), today, date);
       tryChange(userId, planned, undefined, today);
-      return { distance_m: runOn(getPlan(userId) ?? current, planned)?.distance_m };
+      return { distance_m: runOn(changedPlan(userId, today)?.plan ?? current, planned)?.distance_m };
     },
   },
   {
@@ -205,8 +205,8 @@ const TOOLS: Tool[] = [
     description:
       "Replaces the whole plan with a cadent.plan/v1 file, for when the runner's plan changed elsewhere (a coach, a plan doc). " +
       "Top level: schema, name, race {date, distance_m, goal_time_s}, zones, weeks; weeks start on Mondays, each session a run (type, distance_m, optional " +
-      "duration_s for runs that go by time, zone, pace_s_per_km, extras, blocks) or a lift (name, after_run). Clears moved " +
-      "runs and changed distances. Refused when the file is malformed or adds a safety-rule error from today on. " +
+      "duration_s for runs that go by time, zone, pace_s_per_km, extras, blocks) or a lift (name, after_run). Clears moved, " +
+      "added and deleted runs and changed distances. Refused when the file is malformed or adds a safety-rule error from today on. " +
       "Confirm with the runner before calling it.",
     inputSchema: {
       type: "object",

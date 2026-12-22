@@ -9,6 +9,7 @@ import { km } from "./format";
 import { savedLiftDays, withLifts } from "./lifts";
 import { runOn, type Plan, type Run } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
+import { savedRunDays, withRunDays } from "./rundays";
 import { TABLES } from "./scope";
 import { countedFrom, lastSynced } from "./sync";
 
@@ -75,7 +76,7 @@ export function checkChange(
 }
 
 /**
- * The user's plan with the saved changes and lift days but not the moves, the Garmin runs before `from` (from
+ * The user's plan with the runs added and deleted, saved changes and lift days but not the moves, the Garmin runs before `from` (from
  * 30 days before the plan), `from`, the first day counted as planned (countedFrom in sync.ts), and when Garmin
  * last synced:
  * what the safety rules check, since they look at the plan's own days (the Plan check page, Claude's
@@ -89,7 +90,10 @@ export function changedPlan(
 ): { plan: Plan; history: Activity[]; from: string; synced?: string } | undefined {
   const written = getPlan(userId, file);
   if (!written) return undefined;
-  const changed = withLifts(withChanges(written, savedChanges(userId, file)), savedLiftDays(userId, file));
+  const changed = withLifts(
+    withChanges(withRunDays(written, savedRunDays(userId, file)), savedChanges(userId, file)),
+    savedLiftDays(userId, file),
+  );
   const synced = lastSynced(userId, file);
   const from = countedFrom(synced, today);
   const range = historyRange(changed, from);

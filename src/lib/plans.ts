@@ -42,13 +42,14 @@ export function getPlan(userId: string, file = dbPath()): Plan | undefined {
 /**
  * Updates a plan that follows the shipped one to the shipped plan now. Moved runs and lift days stay:
  * they're the runner's own and keyed by day. A distance Claude changed stays only where the run on that
- * day is the same in both plans, since it was checked against the old one.
+ * day is the same in both plans, since it was checked against the old one. So does a run added or deleted:
+ * where the plan itself changed that day, the plan wins.
  */
 function followShipped(userId: string, old: Plan, file: string): void {
   const next = JSON.parse(SHIPPED) as Plan;
   const same = (day: string) => JSON.stringify(runOn(old, day)) === JSON.stringify(runOn(next, day));
   writeTable(
-    [TABLES.plans, TABLES.plan_follows, TABLES.changes].join(";\n"),
+    [TABLES.plans, TABLES.plan_follows, TABLES.changes, TABLES.run_days, TABLES.moves].join(";\n"),
     (db) => {
       db.exec("BEGIN IMMEDIATE");
       try {
@@ -57,6 +58,12 @@ function followShipped(userId: string, old: Plan, file: string): void {
         const changed = db.prepare("SELECT planned_date FROM changes WHERE user_id = ?").all(userId) as { planned_date: string }[];
         for (const { planned_date } of changed.filter((c) => !same(c.planned_date))) {
           db.prepare("DELETE FROM changes WHERE user_id = ? AND planned_date = ?").run(userId, planned_date);
+        }
+        const edited = db.prepare("SELECT date, run FROM run_days WHERE user_id = ?").all(userId) as { date: string; run: string | null }[];
+        for (const { date, run } of edited.filter((d) => !same(d.date))) {
+          db.prepare("DELETE FROM run_days WHERE user_id = ? AND date = ?").run(userId, date);
+          // An added run's move was its own: the plan's new run stays where the plan puts it.
+          if (run !== null) db.prepare("DELETE FROM moves WHERE user_id = ? AND from_date = ?").run(userId, date);
         }
         db.exec("COMMIT");
       } catch (error) {
@@ -75,7 +82,7 @@ function followShipped(userId: string, old: Plan, file: string): void {
  */
 export function savePlan(userId: string, plan: Plan, file = dbPath()): void {
   writeTable(
-    [TABLES.plans, TABLES.plan_follows, TABLES.moves, TABLES.changes, TABLES.lift_days].join(";\n"),
+    [TABLES.plans, TABLES.plan_follows, TABLES.moves, TABLES.changes, TABLES.lift_days, TABLES.run_days].join(";\n"),
     (db) => {
       db.exec("BEGIN IMMEDIATE");
       try {
@@ -86,6 +93,7 @@ export function savePlan(userId: string, plan: Plan, file = dbPath()): void {
         db.prepare("DELETE FROM moves WHERE user_id = ?").run(userId);
         db.prepare("DELETE FROM changes WHERE user_id = ?").run(userId);
         db.prepare("DELETE FROM lift_days WHERE user_id = ?").run(userId);
+        db.prepare("DELETE FROM run_days WHERE user_id = ?").run(userId);
         db.prepare(
           "INSERT INTO plan_follows (user_id, follows) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET follows = excluded.follows",
         ).run(userId, JSON.stringify(plan) === SHIPPED ? 1 : 0);

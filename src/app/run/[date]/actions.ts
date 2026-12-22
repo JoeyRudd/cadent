@@ -5,9 +5,11 @@ import { redirect } from "next/navigation";
 
 import { tryChange, type ChangeResult } from "@/lib/changes";
 import { parseCheckIn, saveCheckIn, type CheckInState } from "@/lib/checkins";
+import { tryDeleteRun } from "@/lib/editdays";
 import { tryMove, type MoveResult } from "@/lib/moves";
 import { localDate } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
+import { mondayOf } from "@/lib/week";
 
 /** Saves the run's check-in from the form. The date and fields come from the client, so they're checked first. */
 export async function saveCheckInFor(date: string, _prev: CheckInState, form: FormData): Promise<CheckInState> {
@@ -73,4 +75,18 @@ export async function saveRunFor(day: string, planned: string, _prev: SaveResult
   // The rest-day notes were on the sheet before saving; the length's weren't, so they're shown before leaving.
   if (warnings.length === 0) redirect(`/run/${to}`);
   return { warnings, movedTo: to };
+}
+
+/** Deletes the run now on `date` and opens its week. The sheet showed the safety rules' notes before asking. */
+export async function deleteRunFor(date: string): Promise<{ error: string }> {
+  const user = await verifySession();
+  let result: ChangeResult;
+  try {
+    result = tryDeleteRun(user.id, date, localDate(new Date(), user.timeZone));
+  } catch (error) {
+    console.error("Couldn't delete run", error);
+    return { error: "Couldn't delete the run. Try again in a moment." };
+  }
+  if ("error" in result) return result;
+  redirect(`/week?start=${mondayOf(date)}`);
 }
