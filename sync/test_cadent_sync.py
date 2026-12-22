@@ -18,9 +18,11 @@ from cadent_sync import (
     missing_details,
     save,
     save_details,
+    save_nights,
     save_wellness,
     sync_user,
     to_details_row,
+    to_night_row,
     to_row,
     to_wellness_row,
     today_for,
@@ -262,6 +264,88 @@ def test_save_wellness_adds_the_baseline_columns_to_an_older_table():
     assert conn.execute("SELECT hrv_low_ms, hrv_high_ms FROM wellness").fetchall() == [(50, 63)]
 
 
+# 2026-10-29 03:00 to 11:00 GMT.
+START = 1793242800
+END = START + 8 * 3600
+
+
+def a_night(**overrides) -> dict:
+    return {
+        "dailySleepDTO": {
+            "sleepTimeSeconds": 26400,
+            "sleepStartTimestampGMT": START * 1000,
+            "sleepEndTimestampGMT": END * 1000,
+        },
+        "sleepLevels": [
+            {
+                "startGMT": "2026-10-29T03:00:00.0",
+                "endGMT": "2026-10-29T03:30:00.0",
+                "activityLevel": 1.0,
+            },
+            {
+                "startGMT": "2026-10-29T03:30:00.0",
+                "endGMT": "2026-10-29T04:15:00.0",
+                "activityLevel": 0.0,
+            },
+        ],
+        "sleepHeartRate": [
+            {"startGMT": (START - 600) * 1000, "value": 70},
+            {"startGMT": START * 1000, "value": 58},
+            {"startGMT": (START + 120) * 1000, "value": None},
+            {"startGMT": (START + 240) * 1000, "value": 55},
+        ],
+        **overrides,
+    }
+
+
+HRV_READINGS = {"hrvReadings": [{"readingTimeGMT": "2026-10-29T03:05:00.0", "hrvValue": 61}]}
+
+
+def test_to_night_row_keeps_what_happened_between_falling_asleep_and_waking():
+    row = to_night_row("2026-10-29", HRV_READINGS, a_night())
+    assert (row["date"], row["start_s"], row["end_s"]) == ("2026-10-29", START, END)
+    assert json.loads(row["stages"]) == [
+        [START, START + 1800, "light"],
+        [START + 1800, START + 4500, "deep"],
+    ]
+    assert json.loads(row["hr"]) == [[START, 58], [START + 240, 55]]
+    assert json.loads(row["hrv"]) == [[START + 300, 61]]
+
+
+def test_to_night_row_is_none_without_sleep():
+    assert to_night_row("2026-10-29", None, None) is None
+    assert (
+        to_night_row("2026-10-29", HRV_READINGS, {"dailySleepDTO": {"sleepTimeSeconds": None}})
+        is None
+    )
+
+
+def test_save_nights_keeps_samples_a_resync_lacks():
+    conn = sqlite3.connect(":memory:")
+    save_nights(conn, "u1", [to_night_row("2026-10-29", HRV_READINGS, a_night())])
+    save_nights(conn, "u1", [to_night_row("2026-10-29", None, a_night(sleepHeartRate=[]))])
+    hr, hrv = conn.execute("SELECT hr, hrv FROM nights").fetchone()
+    assert json.loads(hr) == [[START, 58], [START + 240, 55]]
+    assert json.loads(hrv) == [[START + 300, 61]]
+
+
+def test_a_night_it_cannot_read_still_saves_the_totals(capsys):
+    class FakeGarmin:
+        def get_hrv_data(self, day):
+            return None
+
+        def get_sleep_data(self, day):
+            return a_night(sleepLevels=[{"activityLevel": 1.0}])
+
+        def get_stats(self, day):
+            return {}
+
+    rows, nights = fetch_wellness(FakeGarmin(), 0, date(2026, 10, 29))
+    assert rows[0]["sleep_s"] == 26400
+    assert nights == []
+    assert "Couldn't read the night" in capsys.readouterr().err
+
+
 def test_fetch_wellness_covers_today_and_the_days_before():
     class FakeGarmin:
         def get_hrv_data(self, day):
@@ -274,7 +358,8 @@ def test_fetch_wellness_covers_today_and_the_days_before():
             return {"restingHeartRate": 50}
 
     today = date.today()
-    rows = fetch_wellness(FakeGarmin(), 7, today)
+    rows, nights = fetch_wellness(FakeGarmin(), 7, today)
+    assert nights == []
     assert [r["date"] for r in rows] == [(today - timedelta(days=n)).isoformat() for n in range(8)]
 
 

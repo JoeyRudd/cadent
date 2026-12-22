@@ -1,5 +1,5 @@
 """Pull recent Garmin activities (runs with their laps and samples, lifts and the rest), and overnight
-wellness (HRV, sleep, resting HR) into Cadent's SQLite database."""
+wellness (HRV, sleep, resting HR, and how each ran through the night) into Cadent's SQLite database."""
 
 import argparse
 import json
@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Every row belongs to one user (user_id). The app (src/lib/scope.ts) rebuilds the old one-user tables
-# into these shapes, and owns that migration; keep the four tables here in step with it.
+# into these shapes, and owns that migration; keep the five tables here in step with it.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS activities (
   user_id TEXT NOT NULL,
@@ -73,6 +73,38 @@ ON CONFLICT(user_id, date) DO UPDATE SET
   hrv_high_ms = COALESCE(excluded.hrv_high_ms, hrv_high_ms)
 """
 
+# One row per night: when sleep started and ended, and how it went in between, each a JSON array of arrays
+# (see to_night_row). A re-sync that comes back without one an earlier sync
+# stored leaves the night as it was, so its times and readings always belong together.
+NIGHTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS nights (
+  user_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  start_s INTEGER NOT NULL,
+  end_s INTEGER NOT NULL,
+  stages TEXT NOT NULL,
+  hr TEXT NOT NULL,
+  hrv TEXT NOT NULL,
+  PRIMARY KEY (user_id, date)
+)
+"""
+
+NIGHTS_UPSERT = """
+INSERT INTO nights (user_id, date, start_s, end_s, stages, hr, hrv)
+VALUES (:user_id, :date, :start_s, :end_s, :stages, :hr, :hrv)
+ON CONFLICT(user_id, date) DO UPDATE SET
+  start_s = excluded.start_s,
+  end_s = excluded.end_s,
+  stages = excluded.stages,
+  hr = excluded.hr,
+  hrv = excluded.hrv
+WHERE (excluded.stages != '[]' OR nights.stages = '[]')
+  AND (excluded.hr != '[]' OR nights.hr = '[]')
+  AND (excluded.hrv != '[]' OR nights.hrv = '[]')
+"""
+
+# Garmin's activityLevel for a stretch of sleep.
+STAGES = {0: "deep", 1: "light", 2: "rem", 3: "awake"}
 
 # One row per run: its Garmin laps and its samples, each a JSON array of arrays (see to_details_row).
 # Fetched once per run: the run detail screen only needs them as Garmin first recorded them.
@@ -180,6 +212,47 @@ def to_wellness_row(day: str, hrv: dict | None, sleep: dict | None, stats: dict 
     }
 
 
+def epoch_s(stamp: float | str) -> int:
+    """Garmin's GMT times come as epoch milliseconds or as "2026-10-29T03:12:00.0"."""
+    if isinstance(stamp, str):
+        return round(datetime.fromisoformat(stamp).replace(tzinfo=UTC).timestamp())
+    return round(stamp / 1000)
+
+
+def to_night_row(day: str, hrv: dict | None, sleep: dict | None) -> dict | None:
+    """Stages as [start_s, end_s, stage], heart rate as [time_s, bpm] and HRV as [time_s, ms], between falling
+    asleep and waking, all in epoch seconds. None for a night Garmin has no sleep for."""
+    sleep = sleep or {}
+    summary = sleep.get("dailySleepDTO") or {}
+    if not summary.get("sleepStartTimestampGMT") or not summary.get("sleepEndTimestampGMT"):
+        return None
+    start = epoch_s(summary["sleepStartTimestampGMT"])
+    end = epoch_s(summary["sleepEndTimestampGMT"])
+
+    def samples(readings: list[dict] | None, time: str, value: str) -> list[list[int]]:
+        # Garmin pads the night with an hour either side, and has no value where the watch lost contact.
+        points = [[epoch_s(r[time]), round(r[value])] for r in readings or [] if r.get(value)]
+        return sorted(p for p in points if start <= p[0] <= end)
+
+    stages = [
+        [
+            max(start, epoch_s(s["startGMT"])),
+            min(end, epoch_s(s["endGMT"])),
+            STAGES[s["activityLevel"]],
+        ]
+        for s in sleep.get("sleepLevels") or []
+        if s.get("activityLevel") in STAGES
+    ]
+    return {
+        "date": day,
+        "start_s": start,
+        "end_s": end,
+        "stages": json.dumps(sorted(s for s in stages if s[0] < s[1])),
+        "hr": json.dumps(samples(sleep.get("sleepHeartRate"), "startGMT", "value")),
+        "hrv": json.dumps(samples((hrv or {}).get("hrvReadings"), "readingTimeGMT", "hrvValue")),
+    }
+
+
 def check_scoped(conn: sqlite3.Connection) -> None:
     """Refuses to write into tables the app hasn't yet rebuilt per user: the app does that when it starts."""
     for table in ("activities", "wellness", "details"):
@@ -256,6 +329,12 @@ def save_wellness(conn: sqlite3.Connection, user_id: str, rows: list[dict]) -> i
                 conn.execute(f"ALTER TABLE wellness ADD COLUMN {name} INTEGER")
         conn.executemany(WELLNESS_UPSERT, [{**row, "user_id": user_id} for row in rows])
     return len(rows)
+
+
+def save_nights(conn: sqlite3.Connection, user_id: str, rows: list[dict]) -> None:
+    with conn:
+        conn.execute(NIGHTS_SCHEMA)
+        conn.executemany(NIGHTS_UPSERT, [{**row, "user_id": user_id} for row in rows])
 
 
 # Exit code for "no usable Garmin token": the app tells the user to connect Garmin in Settings.
@@ -366,17 +445,24 @@ def fetch_details(garmin, activity_id: str) -> dict:
     )
 
 
-def fetch_wellness(garmin, days: int, today: date) -> list[dict]:
+def fetch_wellness(garmin, days: int, today: date) -> tuple[list[dict], list[dict]]:
+    """The wellness rows, and a nights row for each of those nights Garmin has sleep for."""
     # Garmin dates overnight data by the morning you wake up, so "today" holds last night.
     rows = []
+    nights = []
     for n in range(days + 1):
         day = (today - timedelta(days=n)).isoformat()
-        rows.append(
-            to_wellness_row(
-                day, garmin.get_hrv_data(day), garmin.get_sleep_data(day), garmin.get_stats(day)
-            )
-        )
-    return rows
+        hrv, sleep = garmin.get_hrv_data(day), garmin.get_sleep_data(day)
+        rows.append(to_wellness_row(day, hrv, sleep, garmin.get_stats(day)))
+        # Extra detail: a reply it can't read mustn't cost the night's totals.
+        try:
+            night = to_night_row(day, hrv, sleep)
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            print(f"Couldn't read the night of {day}: {error!r}", file=sys.stderr)
+            continue
+        if night:
+            nights.append(night)
+    return rows, nights
 
 
 def sync_user(
@@ -393,7 +479,9 @@ def sync_user(
     today = today_for(conn, user_id)
     activities = fetch(garmin, days_to_sync(conn, user_id, days, today), today)
     count = save(conn, user_id, activities)
-    nights = save_wellness(conn, user_id, fetch_wellness(garmin, wellness_days, today))
+    wellness, night_rows = fetch_wellness(garmin, wellness_days, today)
+    nights = save_wellness(conn, user_id, wellness)
+    save_nights(conn, user_id, night_rows)
     from garminconnect.exceptions import GarminConnectAuthenticationError
 
     # One run at a time, so each run's details are kept even if a later one fails. A run Garmin keeps failing

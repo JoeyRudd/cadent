@@ -131,6 +131,11 @@ export function hoursMinutes(seconds: number): string {
   return pace(Math.round(seconds / 60));
 }
 
+/** Epoch seconds → "2:40 AM" in the user's time zone. */
+export function timeOfDay(t_s: number, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(t_s * 1000));
+}
+
 /** 2480 → "41:20", 3725 → "1:02:05" (a run's time). */
 export function clock(seconds: number): string {
   const hours = Math.floor(seconds / 3600);

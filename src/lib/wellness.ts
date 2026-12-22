@@ -2,6 +2,7 @@
 // Python sync script writes. A missing file or table means nothing has synced yet.
 
 import { dbPath, readTable } from "./activities";
+import type { Night } from "./night";
 import { addDays } from "./week";
 
 const STATUSES = ["BALANCED", "UNBALANCED", "LOW", "POOR"] as const;
@@ -47,6 +48,21 @@ export function wellnessBetween(userId: string, from: string, to: string, file =
             "WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY date",
         )
         .all(userId, from, to) as Wellness[],
+    file,
+  );
+}
+
+/** The night that ended on the morning of `date`, or undefined when the sync has no detail for it. */
+export function nightOn(userId: string, date: string, file = dbPath()): Night | undefined {
+  return readTable(
+    "nights",
+    undefined,
+    (db) => {
+      const row = db.prepare("SELECT start_s, end_s, stages, hr, hrv FROM nights WHERE user_id = ? AND date = ?").get(userId, date) as
+        | { start_s: number; end_s: number; stages: string; hr: string; hrv: string }
+        | undefined;
+      return row && { ...row, stages: JSON.parse(row.stages), hr: JSON.parse(row.hr), hrv: JSON.parse(row.hrv) };
+    },
     file,
   );
 }
