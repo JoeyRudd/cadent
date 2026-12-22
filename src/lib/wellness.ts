@@ -105,3 +105,38 @@ export function readinessOn(rows: Wellness[], today: string): Readiness | undefi
     usual_rhr: usual(before.map((r) => r.rhr)),
   };
 }
+
+export type Range = { lo: number; hi: number };
+
+/** The nights up to last night and what's usual for each measure, one steady reference for all of them. */
+export type Trend = {
+  /** Oldest first, all null for a night Garmin has nothing for. */
+  nights: Wellness[];
+  /** Garmin's balanced range where it has one (`balanced`), which its verdict is based on; else the usual. */
+  hrv_range: Range | null;
+  balanced: boolean;
+  usual_sleep_s: number | null;
+  usual_rhr: number | null;
+  rhr_range: Range | null;
+};
+
+/** The `count` nights up to `today`, against the 7 nights before it (the same window as `readinessOn`). */
+export function trendOn(rows: Wellness[], today: string, count: number): Trend {
+  const nights = Array.from({ length: count }, (_, i) => {
+    const date = addDays(today, i - count + 1);
+    // Copied: SQLite's rows have no prototype, and only plain objects can be passed to a client component.
+    return {
+      ...(rows.find((r) => r.date === date) ?? { date, hrv_ms: null, hrv_week_ms: null, hrv_status: null, sleep_s: null, rhr: null, hrv_low_ms: null, hrv_high_ms: null }),
+    };
+  });
+  const before = rows.filter((r) => addDays(today, -7) <= r.date && r.date < today);
+  const garmin = nights.findLast((n) => n.hrv_low_ms !== null && n.hrv_high_ms !== null);
+  return {
+    nights,
+    hrv_range: garmin ? { lo: garmin.hrv_low_ms!, hi: garmin.hrv_high_ms! } : usualRange(before.map((r) => r.hrv_ms)),
+    balanced: garmin !== undefined,
+    usual_sleep_s: usual(before.map((r) => r.sleep_s)),
+    usual_rhr: usual(before.map((r) => r.rhr)),
+    rhr_range: usualRange(before.map((r) => r.rhr)),
+  };
+}

@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { TABLES } from "./scope";
-import { nightOn, readinessOn, usualRange, wellnessBetween, type Wellness } from "./wellness";
+import { nightOn, readinessOn, trendOn, usualRange, wellnessBetween, type Wellness } from "./wellness";
 
 function night(date: string, overrides: Partial<Wellness> = {}): Wellness {
   return { date, hrv_ms: 58, hrv_week_ms: 55, hrv_status: "BALANCED", sleep_s: 26400, rhr: 52, hrv_low_ms: null, hrv_high_ms: null, ...overrides };
@@ -51,6 +51,29 @@ describe("usualRange", () => {
 
   it("says nothing from fewer than three nights", () => {
     expect(usualRange([80, null, 90])).toBeNull();
+  });
+});
+
+describe("trendOn", () => {
+  const rows = ["2026-10-25", "2026-10-26", "2026-10-27"].map((date, i) => night(date, { hrv_ms: 50 + i, rhr: 50 + 2 * i }));
+
+  it("sets the nights against the week before last night, even when last night is missing", () => {
+    const trend = trendOn(rows, "2026-10-28", 2);
+    expect(trend.nights.map((n) => [n.date, n.rhr])).toEqual([
+      ["2026-10-27", 54],
+      ["2026-10-28", null],
+    ]);
+    expect(trend).toMatchObject({ balanced: false, hrv_range: { lo: 50, hi: 52 }, usual_rhr: 52, rhr_range: { lo: 50, hi: 54 }, usual_sleep_s: 26400 });
+  });
+
+  it("hands back plain objects, which SQLite's rows aren't, so the page can pass them to the charts", () => {
+    const row = Object.assign(Object.create(null), night("2026-10-28"));
+    expect(Object.getPrototypeOf(trendOn([row], "2026-10-28", 1).nights[0])).toBe(Object.prototype);
+  });
+
+  it("uses Garmin's latest balanced range once a night has one", () => {
+    const trend = trendOn([...rows, night("2026-10-28", { hrv_low_ms: 48, hrv_high_ms: 63 }), night("2026-10-29")], "2026-10-29", 3);
+    expect(trend).toMatchObject({ balanced: true, hrv_range: { lo: 48, hi: 63 } });
   });
 });
 
