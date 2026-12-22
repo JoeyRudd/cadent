@@ -111,6 +111,12 @@ export const TABLES = {
   client_id TEXT NOT NULL,
   expires_at INTEGER NOT NULL
 )`,
+  oauth_spent: `CREATE TABLE IF NOT EXISTS oauth_spent (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  client_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+)`,
 } as const;
 
 function columns(db: DatabaseSync, table: string): string[] {

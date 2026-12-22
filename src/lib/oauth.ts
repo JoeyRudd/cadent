@@ -21,7 +21,7 @@ function allowedCallback(uri: unknown, dev = process.env.NODE_ENV === "developme
 }
 
 const CODE_MS = 5 * 60_000;
-/** Registration is open to the internet, so unused clients expire and only a few may wait at once. */
+/** Registration is open to the internet, so unused clients expire and only a few are kept: a new one pushes out the oldest unused. */
 const UNUSED_CLIENT_MS = 24 * 60 * 60_000;
 const MAX_CLIENTS = 20;
 const ACCESS_MS = 60 * 60_000;
@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS oauth_clients (
   created_at TEXT NOT NULL
 );
 ${TABLES.oauth_codes};
-${TABLES.oauth_tokens}`;
+${TABLES.oauth_tokens};
+${TABLES.oauth_spent}`;
 
 /** An OAuth error response body (RFC 6749 §5.2). */
 type OAuthError = { error: string; error_description: string };
@@ -68,6 +69,7 @@ const write = <T>(file: string, run: (db: DatabaseSync) => T): T => writeTable(S
 function prune(db: DatabaseSync): void {
   db.prepare("DELETE FROM oauth_codes WHERE expires_at < ?").run(Date.now());
   db.prepare("DELETE FROM oauth_tokens WHERE expires_at < ?").run(Date.now());
+  db.prepare("DELETE FROM oauth_spent WHERE expires_at < ?").run(Date.now());
 }
 
 type Client = { client_id: string; name: string; redirect_uris: string[] };
@@ -90,7 +92,16 @@ export function registerClient(body: unknown, file = dbPath(), dev?: boolean): (
       "DELETE FROM oauth_clients WHERE created_at < ? AND client_id NOT IN (SELECT client_id FROM oauth_tokens)",
     ).run(new Date(now - UNUSED_CLIENT_MS).toISOString());
     const { count } = db.prepare("SELECT COUNT(*) AS count FROM oauth_clients").get() as { count: number };
-    if (count >= MAX_CLIENTS) return true;
+    if (count >= MAX_CLIENTS) {
+      // Not refused: anyone could then keep the owner from connecting with a few registrations a day.
+      const { changes } = db
+        .prepare(
+          `DELETE FROM oauth_clients WHERE client_id = (SELECT client_id FROM oauth_clients
+           WHERE client_id NOT IN (SELECT client_id FROM oauth_tokens) ORDER BY created_at, rowid LIMIT 1)`,
+        )
+        .run();
+      if (changes === 0) return true;
+    }
     db.prepare("INSERT INTO oauth_clients (client_id, name, redirect_uris, created_at) VALUES (?, ?, ?, ?)").run(
       client.client_id,
       client.name,
@@ -99,7 +110,7 @@ export function registerClient(body: unknown, file = dbPath(), dev?: boolean): (
     );
     return false;
   });
-  if (full) return fail("temporarily_unavailable", "Too many connectors are waiting. Try again tomorrow.");
+  if (full) return fail("temporarily_unavailable", "Too many connectors are in use. Disconnect one first.");
   return { ...client, client_id_issued_at: Math.floor(now / 1000) };
 }
 
@@ -168,6 +179,26 @@ function issueTokens(db: DatabaseSync, client_id: string, user_id: string): Toke
   return { access_token: access, token_type: "Bearer", expires_in: ACCESS_MS / 1000, refresh_token: refresh };
 }
 
+/** Ends one client's connection to a user's data. Its spent tokens go too, so they can't end a later connection from the same client. */
+function endConnection(db: DatabaseSync, client_id: string, user_id: string): void {
+  db.prepare("DELETE FROM oauth_tokens WHERE user_id = ? AND client_id = ?").run(user_id, client_id);
+  db.prepare("DELETE FROM oauth_spent WHERE user_id = ? AND client_id = ?").run(user_id, client_id);
+}
+
+/**
+ * A spent refresh token used again means two parties hold it, and there's no telling which is Claude, so
+ * that connection's tokens all go and the user has to approve it again (OAuth 2.1 §4.3.1). However soon it
+ * comes: the cost is that Claude repeating a refresh whose reply got lost has to be approved again too.
+ */
+function revokeIfReused(db: DatabaseSync, token: string): void {
+  const spent = db
+    .prepare("SELECT user_id, client_id FROM oauth_spent WHERE token_hash = ?")
+    .get(hash(token)) as { user_id: string; client_id: string } | undefined;
+  if (!spent) return;
+  endConnection(db, spent.client_id, spent.user_id);
+  console.warn("A used Claude refresh token was sent again, so that connection was signed out.");
+}
+
 /** The token endpoint: a code with its PKCE verifier, or a refresh token, for new tokens. A refresh token works once. */
 export function exchange(form: URLSearchParams, urls: Urls, file = dbPath()): Tokens | OAuthError {
   const client_id = form.get("client_id") ?? "";
@@ -190,6 +221,8 @@ export function exchange(form: URLSearchParams, urls: Urls, file = dbPath()): To
       if (createHash("sha256").update(verifier).digest("base64url") !== row.challenge) {
         return fail("invalid_grant", "The PKCE verifier doesn't match.");
       }
+      // Approving a client again replaces its old connection, along with anyone who held that one's tokens.
+      endConnection(db, client_id, row.user_id);
       return issueTokens(db, client_id, row.user_id);
     });
   }
@@ -198,11 +231,18 @@ export function exchange(form: URLSearchParams, urls: Urls, file = dbPath()): To
     const token = form.get("refresh_token") ?? "";
     return write(file, (db) => {
       const row = db
-        .prepare("SELECT user_id, client_id FROM oauth_tokens WHERE token_hash = ? AND kind = 'refresh' AND expires_at >= ?")
-        .get(hash(token), Date.now()) as { user_id: string; client_id: string } | undefined;
+        .prepare("SELECT user_id, client_id, expires_at FROM oauth_tokens WHERE token_hash = ? AND kind = 'refresh' AND expires_at >= ?")
+        .get(hash(token), Date.now()) as { user_id: string; client_id: string; expires_at: number } | undefined;
+      if (!row) revokeIfReused(db, token);
       if (!row || row.client_id !== client_id) return fail("invalid_grant", "That refresh token is wrong, used or expired.");
       // Rotated: Claude is a public client, so each refresh token is good for one use (OAuth 2.1 §4.3.1).
       db.prepare("DELETE FROM oauth_tokens WHERE token_hash = ?").run(hash(token));
+      db.prepare("INSERT INTO oauth_spent (token_hash, user_id, client_id, expires_at) VALUES (?, ?, ?, ?)").run(
+        hash(token),
+        row.user_id,
+        client_id,
+        row.expires_at,
+      );
       return issueTokens(db, client_id, row.user_id);
     });
   }
@@ -233,6 +273,7 @@ export function revokeAll(userId: string, file = dbPath()): void {
     const clients = db.prepare("SELECT DISTINCT client_id FROM oauth_tokens WHERE user_id = ?").all(userId) as { client_id: string }[];
     db.prepare("DELETE FROM oauth_tokens WHERE user_id = ?").run(userId);
     db.prepare("DELETE FROM oauth_codes WHERE user_id = ?").run(userId);
+    db.prepare("DELETE FROM oauth_spent WHERE user_id = ?").run(userId);
     // Only the clients this user held tokens for, and only if no one else does: a client someone else
     // has registered and is still approving is theirs to finish with.
     const drop = db.prepare("DELETE FROM oauth_clients WHERE client_id = ? AND client_id NOT IN (SELECT client_id FROM oauth_tokens)");

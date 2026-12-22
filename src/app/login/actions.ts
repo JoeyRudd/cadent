@@ -5,30 +5,36 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
-import { clearFailures, destination, recordFailure, tooManyTries } from "@/lib/signin";
+import { clearTries, destination, forgiveTry, recordTry, tooManyTries } from "@/lib/signin";
 
 export type AuthState = { error?: string };
+
+/** The longest a real address gets; the rest of a longer one isn't kept with its tries (signin.ts). */
+const MAX_EMAIL = 254;
 
 export async function signIn(_state: AuthState, form: FormData): Promise<AuthState> {
   const email = String(form.get("email") ?? "").trim();
   const requestHeaders = await headers();
-  // Best effort: behind a proxy this is the address it reports, which a client can vary on its own.
-  const address = requestHeaders.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
-  const keys = [`email:${email.toLowerCase()}`, `address:${address}`];
+  // The last address is the one our own proxy added; any before it came from the client, which can make them up.
+  const address = requestHeaders.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
+  const keys = [`email:${email.slice(0, MAX_EMAIL).toLowerCase()}`, `address:${address}`];
   if (tooManyTries(keys)) return { error: "Too many tries. Wait a few minutes, then try again." };
+  recordTry(keys);
   try {
     await (await auth()).api.signInEmail({
       body: { email, password: String(form.get("password") ?? "") },
       headers: requestHeaders,
     });
   } catch (error) {
-    if (!(error instanceof APIError)) throw error;
     // 400 and 401 are a wrong or malformed email or password; anything else (a lock, a timeout) isn't the person's fault.
-    if (error.statusCode !== 400 && error.statusCode !== 401) return { error: "Couldn't sign in. Try again in a moment." };
-    recordFailure(keys);
-    return { error: "That email and password don't match." };
+    if (error instanceof APIError && (error.statusCode === 400 || error.statusCode === 401)) {
+      return { error: "That email and password don't match." };
+    }
+    forgiveTry(keys);
+    if (!(error instanceof APIError)) throw error;
+    return { error: "Couldn't sign in. Try again in a moment." };
   }
-  clearFailures(keys);
+  clearTries(keys);
   redirect(destination(form.get("next")));
 }
 
