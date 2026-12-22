@@ -2,23 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 
 import type { SaveResult } from "@/app/run/[date]/actions";
-import { DIALOG, FOCUS_RING, PRIMARY_BUTTON, RAISED_BUTTON } from "@/components/iconButton";
+import { DIALOG, FOCUS_RING, PRIMARY_BUTTON, RAISED_BUTTON, SECONDARY_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
+import { lengthAt, LengthStepper, type Length } from "@/components/LengthStepper";
 import { SafetyNote, SavedNotes } from "@/components/SafetyNote";
-import { dayOfMonth, dist, METRES, runTime, shortDayLabel, weekday, type Units } from "@/lib/format";
+import { dayOfMonth, shortDayLabel, weekday } from "@/lib/format";
 import type { MoveDay } from "@/lib/moves";
-
-/** What the length stepper starts from: the run as planned now, and the plan's own distance if it was changed. */
-type Length = {
-  distance_m: number;
-  duration_s?: number;
-  planned_distance_m?: number;
-  /** Shown and stepped in minutes rather than distance (the user's prefs, for a run with a time). */
-  byTime: boolean;
-  units: Units;
-};
 
 /** A day the run could go to: what's on it now in short ("70", "Race"), and what the safety rules would say about moving there. */
 export type EditDay = MoveDay & { figure?: string; warnings: string[] };
@@ -36,6 +27,8 @@ type Props = {
     /** The plan's day, once the run has moved. */
     plannedOn?: string;
   };
+  /** Deletes the run and leaves its page, with what the safety rules would then say. Undefined for a run that has to stay. */
+  remove?: { action: () => Promise<{ error: string }>; warnings: string[] };
 };
 
 // Run detail: "Edit run" opens a sheet to change the run's length and its day, saved together. Opens on its
@@ -75,7 +68,7 @@ export function EditRun(props: Props) {
   );
 }
 
-function EditForm({ action, length, move, close, onMoved }: Props & { close: () => void; onMoved: (to: string) => void }) {
+function EditForm({ action, length, move, remove, close, onMoved }: Props & { close: () => void; onMoved: (to: string) => void }) {
   // Close once it's saved with nothing to say about it; with a warning, stay open to show it.
   const [result, formAction, pending] = useActionState(async (prev: SaveResult | undefined, form: FormData) => {
     const saved = await action(prev, form);
@@ -127,18 +120,7 @@ function EditForm({ action, length, move, close, onMoved }: Props & { close: () 
             <h3 className="text-lg font-semibold">Length</h3>
             {lengthOff && <p className="text-sm text-muted">Plan was {lengthAt(length, 0, true).shown}</p>}
           </div>
-          <div className="flex items-center gap-2 rounded-full bg-soft p-1">
-            <StepButton label="Shorter" disabled={!stepped.canShorten} onClick={() => step(-1)}>
-              <path d="M5 12h14" />
-            </StepButton>
-            <output aria-live="polite" className="flex flex-1 items-baseline justify-center gap-2">
-              <span className="text-2xl font-semibold tracking-tight">{stepped.shown}</span>
-              {stepped.backup && <span className="text-sm text-muted">{stepped.backup}</span>}
-            </output>
-            <StepButton label="Longer" onClick={() => step(1)}>
-              <path d="M12 5v14M5 12h14" />
-            </StepButton>
-          </div>
+          <LengthStepper at={stepped} onStep={step} />
           {lengthChanged && (lengthOff ? <input type="hidden" name="distance_m" value={stepped.metres} /> : <input type="hidden" name="reset" value="1" />)}
         </section>
       )}
@@ -191,29 +173,43 @@ function EditForm({ action, length, move, close, onMoved }: Props & { close: () 
           )}
         </div>
       )}
+      {remove && !saved && <DeleteRun {...remove} />}
     </form>
   );
 }
 
-/** The stepper `steps` from the run's length now, or with `fromPlan` from the plan's: in metres, and as shown. */
-function lengthAt({ distance_m, duration_s, planned_distance_m, byTime, units }: Length, steps: number, fromPlan: boolean) {
-  const from_m = fromPlan ? (planned_distance_m ?? distance_m) : distance_m;
-  const perMetre = duration_s === undefined ? undefined : duration_s / distance_m;
-  const timed = byTime && perMetre !== undefined;
-  // Whole minutes, or the distance to one decimal: steps of 5 minutes from 10, or half a km (or mile) from 1.
-  const start = timed ? Math.round((from_m * perMetre) / 60) : Number(dist(from_m, units));
-  const { step, least } = timed ? { step: 5, least: 10 } : { step: 0.5, least: 1 };
-  const value = start + steps * step;
-  // Minutes are turned into the distance at the run's pace; the server keeps metres only. No steps is exactly where it began.
-  const metres = steps === 0 ? from_m : timed ? Math.round((value * 60) / perMetre) : Math.round(value * METRES[units]);
-  const km = `${dist(metres, units)} ${units}`;
-  return {
-    metres,
-    shown: timed ? runTime(value * 60) : `${value.toFixed(1)} ${units}`,
-    backup: timed ? `about ${km}` : perMetre !== undefined ? runTime(metres * perMetre) : undefined,
-    figure: timed ? String(value) : value.toFixed(1),
-    canShorten: value - step >= least,
-  };
+/** "Delete run", which asks once more, with the safety rules' notes, before it does. */
+function DeleteRun({ action, warnings }: NonNullable<Props["remove"]>) {
+  const [asking, setAsking] = useState(false);
+  const [result, setResult] = useState<{ error: string }>();
+  const [pending, start] = useTransition();
+
+  if (!asking) {
+    return (
+      <button type="button" onClick={() => setAsking(true)} className={`-my-2 cursor-pointer self-center ${TEXT_BUTTON}`}>
+        Delete run
+      </button>
+    );
+  }
+  return (
+    <section aria-label="Delete run" className="flex flex-col gap-3">
+      <p role="status" className="text-sm text-muted">
+        Delete this run from your plan?
+      </p>
+      {warnings.map((warning) => (
+        <SafetyNote key={warning}>{warning}</SafetyNote>
+      ))}
+      <SavedNotes result={result} />
+      <div className="grid grid-cols-2 gap-2.5">
+        <button type="button" disabled={pending} onClick={() => setAsking(false)} className={`cursor-pointer ${SECONDARY_BUTTON}`}>
+          Keep it
+        </button>
+        <button type="button" disabled={pending} onClick={() => start(async () => setResult(await action()))} className={`cursor-pointer ${PRIMARY_BUTTON}`}>
+          {pending ? "Deleting…" : "Delete"}
+        </button>
+      </div>
+    </section>
+  );
 }
 
 /** The weeks as a calendar: each day over what's on it, as it would be with the run on `to`. */
@@ -257,31 +253,5 @@ function Days({
         );
       })}
     </div>
-  );
-}
-
-function StepButton({
-  label,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string;
-  disabled?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className={`flex size-13 cursor-pointer items-center justify-center rounded-full bg-raised active:opacity-70 disabled:opacity-40 ${FOCUS_RING}`}
-    >
-      <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
-        {children}
-      </svg>
-    </button>
   );
 }

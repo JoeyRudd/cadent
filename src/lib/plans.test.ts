@@ -10,6 +10,7 @@ import { saveMove, savedMoves, tryMove } from "./moves";
 import { writeTable } from "./activities";
 import { saveLiftDay, savedLiftDays } from "./lifts";
 import { parsePlan } from "./planfile";
+import { savedRunDays, saveRunDay } from "./rundays";
 import { TABLES } from "./scope";
 import { addDays } from "./week";
 import type { Plan } from "./plan";
@@ -148,6 +149,16 @@ describe("following the shipped plan", () => {
     expect(savedLiftDays("user-a", file)).toEqual({ [firstRun]: "Upper" });
     // That run changed in the new plan, so a distance checked against the old one goes.
     expect(savedChanges("user-a", file)).toEqual({});
+  });
+
+  it("drops a run added where the new plan has its own, and the added run's move with it", () => {
+    const file = path.join(dir, "follow-added.db");
+    importPlan("user-a", shipped, file);
+    writeTable("", (db) => db.prepare("UPDATE plans SET json = ? WHERE user_id = ?").run(JSON.stringify(older), "user-a"), file);
+    saveRunDay("user-a", firstRun, { date: firstRun, kind: "run", type: "easy", distance_m: 5000, added: true }, [[firstRun, addDays(firstRun, 1)]], file);
+    getPlan("user-a", file);
+    expect(savedRunDays("user-a", file)).toEqual({});
+    expect(savedMoves("user-a", file)).toEqual({});
   });
 
   it("follows a plan adopted before following was kept, if it has the shipped plan's name", () => {

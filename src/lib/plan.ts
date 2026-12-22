@@ -41,6 +41,8 @@ export type Run = {
   lined_up?: boolean;
   /** Set by withChanges (changes.ts) on a run Claude made longer or shorter: the plan's own distance. */
   planned_distance_m?: number;
+  /** Set on a run the runner added themselves (rundays.ts): the plan as written doesn't have it. */
+  added?: boolean;
 };
 
 export type Lift = {

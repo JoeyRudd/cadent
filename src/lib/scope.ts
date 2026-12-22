@@ -87,6 +87,13 @@ export const TABLES = {
   saved_at TEXT NOT NULL,
   PRIMARY KEY (user_id, date)
 )`,
+  run_days: `CREATE TABLE IF NOT EXISTS run_days (
+  user_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  run TEXT,
+  saved_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, date)
+)`,
   plan_follows: `CREATE TABLE IF NOT EXISTS plan_follows (
   user_id TEXT PRIMARY KEY,
   follows INTEGER NOT NULL CHECK (follows IN (0, 1))
