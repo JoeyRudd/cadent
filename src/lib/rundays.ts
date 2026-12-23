@@ -69,7 +69,7 @@ export function savedRunDays(userId: string, file = dbPath()): RunDays {
 
 /**
  * Saves the run planned on `date`: an added one, null for the plan's deleted, or undefined for the plan as
- * written. The old run's move and changed distance go with it, and `moves` are saved after, all or nothing.
+ * written. The old run's move, changed distance and picked shoes go with it, and `moves` are saved after, all or nothing.
  */
 export function saveRunDay(
   userId: string,
@@ -79,7 +79,7 @@ export function saveRunDay(
   file = dbPath(),
 ): void {
   writeTable(
-    [TABLES.run_days, TABLES.moves, TABLES.changes].join(";\n"),
+    [TABLES.run_days, TABLES.moves, TABLES.changes, TABLES.run_shoes].join(";\n"),
     (db) => {
       const now = new Date().toISOString();
       db.exec("BEGIN IMMEDIATE");
@@ -87,6 +87,7 @@ export function saveRunDay(
         db.prepare("DELETE FROM run_days WHERE user_id = ? AND date = ?").run(userId, date);
         db.prepare("DELETE FROM moves WHERE user_id = ? AND from_date = ?").run(userId, date);
         db.prepare("DELETE FROM changes WHERE user_id = ? AND planned_date = ?").run(userId, date);
+        db.prepare("DELETE FROM run_shoes WHERE user_id = ? AND date = ? AND planned = 1").run(userId, date);
         if (run !== undefined) {
           db.prepare("INSERT INTO run_days (user_id, date, run, saved_at) VALUES (?, ?, ?, ?)").run(userId, date, run && JSON.stringify(run), now);
         }

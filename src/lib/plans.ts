@@ -82,7 +82,7 @@ function followShipped(userId: string, old: Plan, file: string): void {
  */
 export function savePlan(userId: string, plan: Plan, file = dbPath()): void {
   writeTable(
-    [TABLES.plans, TABLES.plan_follows, TABLES.moves, TABLES.changes, TABLES.lift_days, TABLES.run_days].join(";\n"),
+    [TABLES.plans, TABLES.plan_follows, TABLES.moves, TABLES.changes, TABLES.lift_days, TABLES.run_days, TABLES.run_shoes].join(";\n"),
     (db) => {
       db.exec("BEGIN IMMEDIATE");
       try {
@@ -94,6 +94,8 @@ export function savePlan(userId: string, plan: Plan, file = dbPath()): void {
         db.prepare("DELETE FROM changes WHERE user_id = ?").run(userId);
         db.prepare("DELETE FROM lift_days WHERE user_id = ?").run(userId);
         db.prepare("DELETE FROM run_days WHERE user_id = ?").run(userId);
+        // Pairs picked for runs to come; the ones worn for runs already done stay (settleShoes).
+        db.prepare("DELETE FROM run_shoes WHERE user_id = ? AND planned = 1").run(userId);
         db.prepare(
           "INSERT INTO plan_follows (user_id, follows) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET follows = excluded.follows",
         ).run(userId, JSON.stringify(plan) === SHIPPED ? 1 : 0);

@@ -103,6 +103,31 @@ export const TABLES = {
   json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 )`,
+  shoes: `CREATE TABLE IF NOT EXISTS shoes (
+  user_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  brand TEXT NOT NULL,
+  model TEXT NOT NULL,
+  start_m INTEGER NOT NULL,
+  start_s INTEGER NOT NULL,
+  retired INTEGER NOT NULL CHECK (retired IN (0, 1)),
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, id)
+)`,
+  usual_shoes: `CREATE TABLE IF NOT EXISTS usual_shoes (
+  user_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  from_date TEXT NOT NULL,
+  shoe_id TEXT,
+  PRIMARY KEY (user_id, kind, from_date)
+)`,
+  run_shoes: `CREATE TABLE IF NOT EXISTS run_shoes (
+  user_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  planned INTEGER NOT NULL CHECK (planned IN (0, 1)),
+  shoe_id TEXT,
+  PRIMARY KEY (user_id, date, planned)
+)`,
   oauth_codes: `CREATE TABLE IF NOT EXISTS oauth_codes (
   code_hash TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,

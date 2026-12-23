@@ -13,6 +13,7 @@ import { toHold } from "@/components/RunCard";
 import { ROW_LINK } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
 import { RunData } from "@/components/RunData";
+import { RunShoes } from "@/components/RunShoes";
 import { activitiesBetween, dayDetails, type Activity, type Details } from "@/lib/activities";
 import {
   changedNote,
@@ -39,6 +40,8 @@ import { connectorUrls } from "@/lib/oauth";
 import { isDay, localDate, nextRun, runOn, sessionsOn, type Run } from "@/lib/plan";
 import { runDetail, runStats, type Recorded, type RunDetail } from "@/lib/run";
 import { verifySession } from "@/lib/session";
+import { shoeKind } from "@/lib/shoekinds";
+import { shoeFor, shoesOf } from "@/lib/shoes";
 import { addDays, isRun, mondayOf, weekBounds } from "@/lib/week";
 
 import { deleteRunFor, saveCheckInFor, saveRunFor } from "./actions";
@@ -127,6 +130,11 @@ async function Detail({
     />
   );
 
+  const shoes = shoesOf(user.id, moved, today);
+  const { shoe, picked } = shoeFor(shoes, moved, date);
+  // Keyed so another day's run starts its sheet afresh.
+  const runShoes = <RunShoes key={`shoes ${date}`} date={date} shoes={shoes.worn} worn={shoe?.id} picked={picked} runs={shoeKind(run?.type).runs} units={units} />;
+
   if (recorded) {
     const watch = detailsOn(user.id, activities);
     const timed = run?.duration_s !== undefined ? recorded : { distance_m: recorded.distance_m };
@@ -148,6 +156,7 @@ async function Detail({
         </Top>
         <Sheet narrow>
           <Figures detail={detail} recorded={recorded} watch={watch} units={units} />
+          {runShoes}
           <CheckIn key={date} action={saveCheckInFor.bind(null, date)} saved={savedCheckIn(user.id, date)} />
           <RunData details={watch} plan={moved} run={run} recorded={recorded} units={units} />
           {claude}
@@ -181,6 +190,7 @@ async function Detail({
       </Top>
       <Sheet narrow>
         <Session run={run} lift={lift} plan={moved} prefs={user.prefs} />
+        {date >= today && runShoes}
         {after && <UpNext run={after} prefs={user.prefs} className={ROW_LINK} />}
         {claude}
       </Sheet>

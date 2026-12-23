@@ -10,6 +10,7 @@ import { currentPlan, LINED_UP, tryMove } from "./moves";
 import { isDay, runOn } from "./plan";
 import { importCheckedPlan, NO_PLAN } from "./plans";
 import { kmSplits, lapKinds, recentRuns, runDetail, runStats, zoneTime } from "./run";
+import { settleShoes } from "./shoes";
 import { addDays, planTotals, weekBounds, weekOf } from "./week";
 import { readinessOn, wellnessBetween } from "./wellness";
 
@@ -216,6 +217,8 @@ const TOOLS: Tool[] = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     call: (args, today, userId) => {
       if (typeof args.plan !== "string") throw new BadArgs("plan must be the plan file as JSON text.");
+      // First, while the old plan still says what kind of run each one was.
+      settleShoes(userId, today);
       const result = importCheckedPlan(userId, args.plan, today);
       return "error" in result ? result : { imported: result.plan.name, weeks: result.plan.weeks.length };
     },
