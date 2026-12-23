@@ -3,14 +3,15 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AppearancePicker } from "@/components/AppearancePicker";
+import { Chevron } from "@/components/Chevron";
 import { ClaudeConnect } from "@/components/ClaudeConnect";
 import { GarminConnect } from "@/components/GarminConnect";
 import { HeroWords } from "@/components/Hero";
-import { FOCUS_RING, RAISED_BUTTON } from "@/components/iconButton";
+import { FOCUS_RING, RAISED_BUTTON, ROW_LINK } from "@/components/iconButton";
 import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { PlanImport } from "@/components/PlanImport";
 import { type Option, SavedSelectRow } from "@/components/SelectRow";
-import { SettingsGroup } from "@/components/SettingsGroup";
+import { SETTINGS_ROW, SettingsGroup } from "@/components/SettingsGroup";
 import { planFindings } from "@/lib/changes";
 import { dayLabel } from "@/lib/format";
 import { garminAccount } from "@/lib/garmin";
@@ -18,6 +19,7 @@ import { claudeConnected, connectorUrls } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
 import { getPlan } from "@/lib/plans";
 import { type SessionUser, verifySession } from "@/lib/session";
+import { savedShoes } from "@/lib/shoes";
 
 import { signOut } from "../login/actions";
 import { savePrefs, saveTimeZone } from "./actions";
@@ -43,6 +45,13 @@ async function Settings() {
       </Top>
       <Sheet className="md:grid-cols-2 md:items-start md:gap-x-12">
         <Connections userId={user.id} />
+        <SettingsGroup title="Gear">
+          <Link href="/shoes" className={`${SETTINGS_ROW} ${ROW_LINK}`}>
+            <span className="flex-1 font-medium">Shoes</span>
+            <ShoeCount userId={user.id} />
+            <Chevron />
+          </Link>
+        </SettingsGroup>
         <Preferences user={user} />
         <section>
           <h2 className="text-lg font-semibold">Account</h2>
@@ -128,6 +137,18 @@ function Connections({ userId }: { userId: string }) {
       <GarminConnect key={`garmin ${garmin !== undefined}`} account={garmin} />
       <ClaudeConnect key={`claude ${claude}`} mcpUrl={connectorUrls()?.mcp} connected={claude} />
     </SettingsGroup>
+  );
+}
+
+/** How many pairs are in use, or a nudge to add the first. */
+function ShoeCount({ userId }: { userId: string }) {
+  const { shoes } = savedShoes(userId);
+  if (shoes.length === 0) return <span className="font-medium text-accent">Add</span>;
+  const pairs = shoes.filter((s) => !s.retired).length;
+  return (
+    <span className="text-muted">
+      {pairs} {pairs === 1 ? "pair" : "pairs"}
+    </span>
   );
 }
 

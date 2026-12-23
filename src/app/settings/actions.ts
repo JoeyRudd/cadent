@@ -6,9 +6,10 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { connectGarmin, disconnectGarmin, type ConnectState } from "@/lib/garmin";
 import { MEASURES, UNITS, type Measure, type Units } from "@/lib/format";
-import { isTimeZone } from "@/lib/plan";
+import { isTimeZone, localDate } from "@/lib/plan";
 import { importPlan } from "@/lib/plans";
 import { verifySession } from "@/lib/session";
+import { settleShoes } from "@/lib/shoes";
 
 /** Garmin's sign-in codes are six digits; anything else never reaches the script. */
 const CODE = /^\d{6}$/;
@@ -42,6 +43,8 @@ export async function importPlanFrom(_prev: PlanState, form: FormData): Promise<
   if (typeof source !== "string" || source.trim() === "") return { error: "Paste your plan or choose a file." };
   let result;
   try {
+    // First, while the old plan still says what kind of run each one was.
+    settleShoes(user.id, localDate(new Date(), user.timeZone));
     result = importPlan(user.id, source);
   } catch (error) {
     console.error("Couldn't save plan", error);

@@ -3,16 +3,17 @@
 import { useId, useRef, type ReactNode, type Ref } from "react";
 
 import { Chevron } from "@/components/Chevron";
-import { DIALOG, FOCUS_RING, RAISED_BUTTON, ROW_LINK } from "@/components/iconButton";
+import { DIALOG, FOCUS_RING, RAISED_BUTTON, ROW_LINK, TEXT_BUTTON } from "@/components/iconButton";
 import { SETTINGS_ROW } from "@/components/SettingsGroup";
 
 // A settings row that opens a sheet (a centred dialog on a wide screen) with its form or details; with
-// `button`, the raised button that opens one from the top of the page.
+// `button`, a button that opens one: raised, for the top of the page, or a plain accent word.
 // `ref` is the dialog, for closing it once a form is done.
 export function SheetRow({
   label,
   value,
   title,
+  face,
   button,
   ref,
   children,
@@ -20,7 +21,9 @@ export function SheetRow({
   label: string;
   value?: ReactNode;
   title: string;
-  button?: boolean;
+  /** What the row shows, in place of the label and value. */
+  face?: ReactNode;
+  button?: boolean | "text";
   ref?: Ref<HTMLDialogElement>;
   children: ReactNode;
 }) {
@@ -34,16 +37,18 @@ export function SheetRow({
         type="button"
         aria-haspopup="dialog"
         onClick={() => sheet().showModal()}
-        className={`cursor-pointer ${button ? `w-full ${RAISED_BUTTON}` : `${SETTINGS_ROW} ${ROW_LINK}`}`}
+        className={`cursor-pointer ${button === "text" ? TEXT_BUTTON : button ? `w-full ${RAISED_BUTTON}` : `${SETTINGS_ROW} ${ROW_LINK}`}`}
       >
         {button ? (
           label
         ) : (
-          <>
-            <span className="flex-1 font-medium">{label}</span>
-            {value}
-            <Chevron />
-          </>
+          (face ?? (
+            <>
+              <span className="flex-1 font-medium">{label}</span>
+              {value}
+              <Chevron />
+            </>
+          ))
         )}
       </button>
       <dialog

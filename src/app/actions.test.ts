@@ -15,6 +15,7 @@ const { syncNow } = await import("./actions");
 const { allow, disconnectClaude } = await import("./connect/actions");
 const { deleteRunFor, saveCheckInFor, saveRunFor } = await import("./run/[date]/actions");
 const { connect, disconnect, importPlanFrom, savePrefs, saveTimeZone } = await import("./settings/actions");
+const { removeShoe, saveRunShoe, saveShoe, saveUsualShoe, setRetired } = await import("./shoes/actions");
 const { addRun, deleteRun, moveRunTo, restoreRun, setLiftDay } = await import("./week/actions");
 
 const form = new FormData();
@@ -37,6 +38,11 @@ const GUARDED: Record<string, () => Promise<unknown>> = {
   deleteRun: () => deleteRun("2026-11-03"),
   restoreRun: () => restoreRun("2026-11-03"),
   moveRunTo: () => moveRunTo("2026-11-03", "2026-11-04"),
+  saveShoe: () => saveShoe(undefined, form),
+  setRetired: () => setRetired("a", true),
+  removeShoe: () => removeShoe("a"),
+  saveUsualShoe: () => saveUsualShoe("easy", form),
+  saveRunShoe: () => saveRunShoe("2026-11-03", null),
 };
 
 describe("server actions", () => {

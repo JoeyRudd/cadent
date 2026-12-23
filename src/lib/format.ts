@@ -87,6 +87,18 @@ export function distance(m: number, units: Units = "km"): string {
   return `${dist(m, units)} ${units}`;
 }
 
+/** A pair of shoes' distance, to the whole km or mile: 412300 → "412 km". */
+export function wholeDistance(m: number, units: Units = "km"): string {
+  return `${Math.round(m / METRES[units])} ${units}`;
+}
+
+/** Many runs' time together: 144600 → "40 h 10 min", 2700 → "45 min". */
+export function longTime(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+}
+
 /** Which of a run's amounts leads, as number and unit: "65" "min" by time (when it has one), "10.0" "km" by distance. */
 export function headline(
   amounts: { distance_m: number; duration_s?: number },
