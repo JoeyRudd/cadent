@@ -56,7 +56,7 @@ ran up to today, so a short week lowers the next limit. The rules are in
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   watch[Garmin watch] --> garmin[Garmin Connect]
   garmin -->|hourly, 6am to noon| sync[Python sync]
   subgraph server[Docker on the home server]
