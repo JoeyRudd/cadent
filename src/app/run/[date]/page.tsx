@@ -37,7 +37,7 @@ import { checkInOn } from "@/lib/checkins";
 import { checkDelete } from "@/lib/editdays";
 import { canMove, currentPlan, moveChoices, moveWarnings, warningsIfMoved } from "@/lib/moves";
 import { connectorUrls } from "@/lib/oauth";
-import { isDay, localDate, nextRun, runOn, sessionsOn, type Run } from "@/lib/plan";
+import { isDay, localDate, nextRun, runOn, sessionsOn, type Plan, type Run } from "@/lib/plan";
 import { runDetail, runStats, type Recorded, type RunDetail } from "@/lib/run";
 import { verifySession } from "@/lib/session";
 import { shoeKind } from "@/lib/shoekinds";
@@ -130,10 +130,9 @@ async function Detail({
     />
   );
 
-  const shoes = shoesOf(user.id, moved, today);
-  const { shoe, picked } = shoeFor(shoes, moved, date);
+  const shoes = savedShoesOn(user.id, moved, date, today);
   // Keyed so another day's run starts its sheet afresh.
-  const runShoes = <RunShoes key={`shoes ${date}`} date={date} shoes={shoes.worn} worn={shoe?.id} picked={picked} runs={shoeKind(run?.type).runs} units={units} />;
+  const runShoes = shoes && <RunShoes key={`shoes ${date}`} date={date} {...shoes} runs={shoeKind(run?.type).runs} units={units} />;
 
   if (recorded) {
     const watch = detailsOn(user.id, activities);
@@ -283,6 +282,18 @@ function moveDays(userId: string, run: Run, today: string, prefs: Prefs): EditDa
 /** A run's amount as a bare number: "120" minutes, or "8.0" by distance. */
 function shortAmount(run: Run, { measure, units }: Prefs): string {
   return measure === "time" && run.duration_s !== undefined ? String(Math.round(run.duration_s / 60)) : dist(run.distance_m, units);
+}
+
+/** The user's pairs and the one for the day's run. A database error leaves the shoes out rather than failing the page. */
+function savedShoesOn(userId: string, plan: Plan, date: string, today: string) {
+  try {
+    const saved = shoesOf(userId, plan, today);
+    const { shoe, picked } = shoeFor(saved, plan, date);
+    return { shoes: saved.worn, worn: shoe?.id, picked };
+  } catch (error) {
+    console.error("Couldn't read shoes", error);
+    return undefined;
+  }
 }
 
 /** The check-in already saved for the day. A database error shows an empty form rather than failing the page. */

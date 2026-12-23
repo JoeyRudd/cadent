@@ -161,6 +161,15 @@ describe("retiring, editing and deleting", () => {
     expect(worn(file, id)).toMatchObject({ retired: true, runs: 1 });
   });
 
+  it("lets go of a run picked for it that has since rolled to a later day", () => {
+    const file = setUp();
+    const id = add(file, "Old", []);
+    pickShoe(USER, TUE, id, MON, file);
+    expect(on(file, WED, WED).shoe?.id).toBe(id); // not done on Tuesday
+    retireShoe(USER, id, true, WED, file);
+    expect(on(file, WED, WED).shoe).toBeUndefined();
+  });
+
   it("works the time out again only when the distance changes", () => {
     const file = setUp();
     const id = add(file, "Vomero", [], MON, 100_000);

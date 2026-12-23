@@ -19,7 +19,7 @@ export function AddShoes({ first, ...shared }: Shared & { first: boolean }) {
   return (
     <SheetRow label="Add shoes" title="Add shoes" button={first || "text"} ref={sheet}>
       <ShoeForm
-        key={added}
+        key={`${added} ${shared.units}`}
         {...shared}
         first={first}
         onSaved={() => {
@@ -75,7 +75,8 @@ export function ShoeRow({ shoe, share, next, ...shared }: Shared & { shoe: WornS
           {time}, {shoe.runs} {shoe.runs === 1 ? "run" : "runs"} in Cadent
         </p>
       </div>
-      <ShoeForm {...shared} shoe={shoe} onSaved={() => sheet.current?.close()} />
+      {/* Keyed: Next keeps a visited page's state, and a distance typed in km must not be sent as miles. */}
+      <ShoeForm key={shared.units} {...shared} shoe={shoe} onSaved={() => sheet.current?.close()} />
       <div className="-mt-2 flex flex-col gap-3">
         <button type="button" disabled={pending} onClick={() => run(() => setRetired(shoe.id, !shoe.retired))} className={`cursor-pointer ${SECONDARY_BUTTON}`}>
           {shoe.retired ? "Bring back" : "Retire"}

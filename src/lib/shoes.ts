@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { activitiesBetween, dbPath, readTable, writeTable, type Activity } from "./activities";
 import { dist, METRES, type Units } from "./format";
 import { currentPlan } from "./moves";
-import { runOn, type Plan } from "./plan";
+import { allSessions, runOn, type Plan } from "./plan";
 import { TABLES } from "./scope";
 import { SHOE_KINDS, shoeKind, type Shoe, type ShoeKind, type WornShoe } from "./shoekinds";
 import { addDays, ESTIMATE_PACE_S_PER_KM, isRun, paceOf } from "./week";
@@ -170,11 +170,14 @@ export function editShoe(userId: string, id: string, { brand, model, start_m }: 
 export function retireShoe(userId: string, id: string, retired: boolean, today: string, file = dbPath()): void {
   const usual = usualShoes(savedShoes(userId, file));
   const from = startsOn(userId, today, file);
+  // Picks are keyed by planned date, which a run moved or rolled forward is no longer on.
+  const plan = currentPlan(userId, today, file);
+  const toCome = plan ? allSessions(plan).flatMap((s) => (s.kind === "run" && s.date >= from ? [s.planned_date ?? s.date] : [])) : [];
   save((db) => {
     db.prepare("UPDATE shoes SET retired = ? WHERE user_id = ? AND id = ?").run(retired ? 1 : 0, userId, id);
     if (!retired) return;
     for (const { kind } of SHOE_KINDS) if (usual[kind] === id) db.prepare(SET_USUAL).run(userId, kind, from, null);
-    db.prepare("DELETE FROM run_shoes WHERE user_id = ? AND shoe_id = ? AND planned = 1 AND date >= ?").run(userId, id, from);
+    for (const date of toCome) db.prepare("DELETE FROM run_shoes WHERE user_id = ? AND shoe_id = ? AND planned = 1 AND date = ?").run(userId, id, date);
   }, file);
 }
 
