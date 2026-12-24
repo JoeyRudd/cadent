@@ -12,9 +12,10 @@ import { Session, UpNext } from "@/components/Planned";
 import { toHold } from "@/components/RunCard";
 import { ROW_LINK } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
+import { RouteMap } from "@/components/RouteMap";
 import { RunData } from "@/components/RunData";
 import { RunShoes } from "@/components/RunShoes";
-import { activitiesBetween, dayDetails, type Activity, type Details } from "@/lib/activities";
+import { activitiesBetween, dayDetails, dayRoutes, type Activity, type Details, type Route } from "@/lib/activities";
 import {
   changedNote,
   clock,
@@ -136,6 +137,7 @@ async function Detail({
 
   if (recorded) {
     const watch = detailsOn(user.id, activities);
+    const routes = routesOn(user.id, activities);
     const timed = run?.duration_s !== undefined ? recorded : { distance_m: recorded.distance_m };
     const { value, unit } = headline(timed, user.prefs);
     return (
@@ -154,6 +156,7 @@ async function Detail({
           </HeroFigure>
         </Top>
         <Sheet narrow>
+          {routes.length > 0 && <RouteMap key={`route ${date}`} routes={routes} title={run ? runLabel(run) : "Run"} summary={runSummary(recorded, units)} />}
           <Figures detail={detail} recorded={recorded} watch={watch} units={units} />
           {runShoes}
           <CheckIn key={date} action={saveCheckInFor.bind(null, date)} saved={savedCheckIn(user.id, date)} />
@@ -251,6 +254,23 @@ function detailsOn(userId: string, activities: Activity[]): Details | undefined 
     console.error("Couldn't read run details", error);
     return undefined;
   }
+}
+
+/** Where the day's runs went. A database error leaves the map out rather than failing the page. */
+function routesOn(userId: string, activities: Activity[]): Route[] {
+  try {
+    return dayRoutes(userId, activities);
+  } catch (error) {
+    console.error("Couldn't read the route", error);
+    return [];
+  }
+}
+
+/** "6.6 km, 38:43, 5:52 /km", under the full-screen map. */
+function runSummary({ distance_m, duration_s, pace_s_per_km }: Recorded, units: Units): string {
+  const parts = [distance(distance_m, units), clock(duration_s)];
+  if (pace_s_per_km !== null) parts.push(`${paceIn(pace_s_per_km, units)} ${perUnit(units)}`);
+  return parts.join(", ");
 }
 
 /**

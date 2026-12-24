@@ -40,6 +40,8 @@ this file records the rules they encode.
 | `off-plan` / `off-plan-soft` | `#7E5A10` / `#FAEED3` | `#F0C47A` / `#36291A` | Over or under, gentle |
 | `warning` / `warning-soft` | `#A02C1A` / `#FBE3DE` | `#FFA694` / `#4B221B` | Safety rules only |
 | `stage-deep` / `stage-rem` / `stage-light` | `#17492F` / `#4F9A73` / `#B9DCC7` | `#8FD6AE` / `#4F9A73` / `#2B5543` | Sleep stages, always with a key |
+| `map-land` / `map-park` / `map-water` | `#EEF1EA` / `#D3E5D0` / `#BCD9E2` | `#16211C` / `#1D3A2C` / `#17353F` | The street map behind a route |
+| `map-building` / `map-road` | `#E2E6DE` / `#FFFFFF` | `#1E2B25` / `#34443C` | The same |
 | `rounded-card` / `rounded-button` / `rounded-t-sheet` | 20px / 14px / 34px | | Shapes; main buttons are full pills |
 
 Font: Geist via `next/font` (self-hosted at build), tabular figures on every number. Each colour

@@ -4,7 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { detailsFor, type Activity, type Point } from "./activities";
+import { dayRoutes, detailsFor, type Activity, type Point } from "./activities";
 import type { Plan, Run } from "./plan";
 import { TABLES } from "./scope";
 import { paceOf } from "./week";
@@ -268,7 +268,7 @@ describe("detailsFor", () => {
     const file = path.join(dir, "cadent.db");
     const db = new DatabaseSync(file);
     db.exec(TABLES.details);
-    const insert = db.prepare("INSERT INTO details VALUES (?, ?, ?, ?)");
+    const insert = db.prepare("INSERT INTO details (user_id, activity_id, laps, points) VALUES (?, ?, ?, ?)");
     insert.run("user-a", "a", "[[1000, 370, 148, 155, 4, 172]]", "[[5, 14, 121, 2.71, 80.0], [10, 28, null, null, null]]");
     insert.run("user-a", "b", "[]", "[]");
     insert.run("user-b", "c", "[]", "[]");
@@ -289,6 +289,38 @@ describe("detailsFor", () => {
         ],
       ]),
     );
+  });
+});
+
+describe("dayRoutes", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "cadent-"));
+  afterAll(() => rmSync(dir, { recursive: true }));
+  const day = ["a", "b", "c", "d"].map((id) => activity({ id }));
+
+  it("reads each run's route in order, leaving out runs without one and other people's", () => {
+    const file = path.join(dir, "cadent.db");
+    const db = new DatabaseSync(file);
+    db.exec(TABLES.details);
+    const insert = db.prepare("INSERT INTO details (user_id, activity_id, laps, points, route) VALUES (?, ?, '[]', '[]', ?)");
+    insert.run("user-a", "b", "[[-0.16, 51.5], [-0.17, 51.51]]");
+    insert.run("user-a", "a", "[[-0.1, 51.5], [-0.11, 51.5]]");
+    insert.run("user-a", "c", "[]");
+    insert.run("user-b", "d", "[[-0.1, 51.5], [-0.11, 51.5]]");
+    db.close();
+    expect(dayRoutes("user-a", day, file)).toEqual([
+      [[-0.1, 51.5], [-0.11, 51.5]],
+      [[-0.16, 51.5], [-0.17, 51.51]],
+    ]);
+  });
+
+  it("is empty for a database from before routes, whose details are kept", () => {
+    const file = path.join(dir, "old.db");
+    const db = new DatabaseSync(file);
+    db.exec("CREATE TABLE details (user_id TEXT, activity_id TEXT, laps TEXT, points TEXT, PRIMARY KEY (user_id, activity_id))");
+    db.exec("INSERT INTO details VALUES ('user-a', 'a', '[]', '[[5, 14, 121, 2.71, 80.0]]')");
+    db.close();
+    expect(dayRoutes("user-a", day, file)).toEqual([]);
+    expect(detailsFor("user-a", ["a"], file).get("a")?.points).toHaveLength(1);
   });
 });
 
