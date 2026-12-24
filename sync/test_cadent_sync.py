@@ -172,7 +172,45 @@ def test_to_details_row_keeps_laps_and_samples_with_a_distance():
 
 def test_to_details_row_allows_a_run_garmin_has_no_details_for():
     row = to_details_row("1", None, None)
-    assert (row["laps"], row["points"]) == ("[]", "[]")
+    assert (row["laps"], row["points"], row["route"]) == ("[]", "[]", "[]")
+
+
+def test_to_details_row_keeps_the_route_once_the_gps_has_locked():
+    line = [
+        {"lat": None, "lon": None},
+        {"lat": 0.0, "lon": 0.0},
+        {"lat": 51.5073219, "lon": -0.1657301},
+    ]
+    row = to_details_row("1", SPLITS, {**DETAILS, "geoPolylineDTO": {"polyline": line}})
+    assert json.loads(row["route"]) == [[-0.16573, 51.50732]]
+
+
+def test_to_details_row_takes_the_route_from_the_samples_without_a_line():
+    details = {
+        "metricDescriptors": [
+            {"metricsIndex": 0, "key": "directLatitude"},
+            {"metricsIndex": 1, "key": "directLongitude"},
+        ],
+        "activityDetailMetrics": [{"metrics": [None, None]}, {"metrics": [51.5073219, -0.1657301]}],
+    }
+    assert json.loads(to_details_row("1", None, details)["route"]) == [[-0.16573, 51.50732]]
+
+
+def test_a_run_from_before_routes_is_fetched_once_more_for_its_route_alone():
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        "CREATE TABLE details (user_id TEXT NOT NULL, activity_id TEXT NOT NULL, laps TEXT NOT NULL,"
+        " points TEXT NOT NULL, PRIMARY KEY (user_id, activity_id))"
+    )
+    conn.execute("INSERT INTO details VALUES ('u1', '1', '[[1000, 370]]', '[[5, 14]]')")
+    save(conn, "u1", [activity(activityId=1)])
+    assert missing_details(conn, "u1") == ["1"]
+    save_details(conn, "u1", {"activity_id": "1", "laps": "[]", "points": "[]", "route": "[]"})
+    assert conn.execute("SELECT laps, points, route FROM details").fetchall() == [
+        ("[[1000, 370]]", "[[5, 14]]", "[]")
+    ]
+    # A treadmill run's empty route counts as fetched.
+    assert missing_details(conn, "u1") == []
 
 
 def test_missing_details_skips_runs_already_fetched_and_non_runs():
@@ -387,7 +425,7 @@ def test_sync_skips_a_run_whose_details_fail_and_still_marks_the_sync(monkeypatc
             if activity_id == "1":
                 raise RuntimeError("Garmin 500")
 
-        def get_activity_details(self, activity_id, maxchart):
+        def get_activity_details(self, activity_id, maxchart, maxpoly):
             return None
 
     # Never the real token folder.
@@ -399,6 +437,32 @@ def test_sync_skips_a_run_whose_details_fail_and_still_marks_the_sync(monkeypatc
     assert conn.execute("SELECT COUNT(*) FROM syncs WHERE user_id = 'u1'").fetchone()[0] == 1
     # The failed run is offered again next time.
     assert missing_details(conn, "u1") == ["1"]
+
+
+def test_sync_stops_asking_for_the_route_of_a_run_deleted_on_garmin(monkeypatch, tmp_path):
+    from garminconnect.exceptions import GarminConnectNotFoundError
+
+    class FakeGarmin:
+        def get_full_name(self):
+            return "Test"
+
+        def get_activities_by_date(self, start, end):
+            return []
+
+        def get_activity_splits(self, activity_id):
+            raise GarminConnectNotFoundError("API Error 404")
+
+    monkeypatch.setattr("cadent_sync.tokens_dir", lambda user_id: tmp_path)
+    monkeypatch.setattr("cadent_sync.login", lambda user_id: FakeGarmin())
+    monkeypatch.setattr("cadent_sync.fetch_wellness", lambda *args: ([], []))
+    conn = sqlite3.connect(":memory:")
+    save(conn, "u1", [activity(activityId=1)])
+    save_details(conn, "u1", {**to_details_row("1", SPLITS, DETAILS), "route": None})
+    assert missing_details(conn, "u1") == ["1"]
+    sync_user(conn, "u1", 1, 0)
+    assert missing_details(conn, "u1") == []
+    # What was stored before stays.
+    assert len(json.loads(conn.execute("SELECT laps FROM details").fetchone()[0])) == 2
 
 
 def test_today_follows_the_users_time_zone_and_falls_back_to_the_servers():

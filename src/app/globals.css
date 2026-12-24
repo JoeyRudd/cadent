@@ -41,6 +41,15 @@
   --shadow-sheet: 0 -10px 30px rgb(0 0 0 / 0.07);
 }
 
+/* The street map's colours. Static: src/lib/mapstyle.ts reads them, and Tailwind drops a token no class uses. */
+@theme static {
+  --color-map-land: light-dark(#eef1ea, #16211c);
+  --color-map-park: light-dark(#d3e5d0, #1d3a2c);
+  --color-map-water: light-dark(#bcd9e2, #17353f);
+  --color-map-building: light-dark(#e2e6de, #1e2b25);
+  --color-map-road: light-dark(#ffffff, #34443c);
+}
+
 /* The room the home indicator or notch takes, used by the tab bar and what sits above it. */
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
@@ -93,4 +102,14 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
+}
+
+/* The street map's credit, which MapLibre draws, in the app's colours. */
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib a {
+  color: inherit;
 }

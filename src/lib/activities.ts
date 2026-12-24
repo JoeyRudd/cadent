@@ -131,6 +131,28 @@ export function detailsFor(userId: string, ids: string[], file = dbPath()): Map<
   );
 }
 
+/** Where a run went, in order, as [longitude, latitude]. */
+export type Route = [number, number][];
+
+/**
+ * The route of each of the day's runs that has one. Apart from dayDetails, so Claude's tools, which read
+ * that, never get where someone runs.
+ */
+export function dayRoutes(userId: string, activities: Activity[], file = dbPath()): Route[] {
+  const ids = activities.filter(isRun).map((a) => a.id);
+  return readTable(
+    "details",
+    [],
+    (db) => {
+      const read = db.prepare("SELECT route FROM details WHERE user_id = ? AND activity_id = ?");
+      return ids
+        .map((id) => JSON.parse((read.get(userId, id) as { route: string | null } | undefined)?.route ?? "[]") as Route)
+        .filter((route) => route.length > 1);
+    },
+    file,
+  );
+}
+
 /** The day's runs' laps and samples as one run, or undefined when the sync hasn't fetched any. `activities` are that day's. */
 export function dayDetails(userId: string, activities: Activity[], file = dbPath()): Details | undefined {
   const runs = activities.filter(isRun);

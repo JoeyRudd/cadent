@@ -52,6 +52,7 @@ export const TABLES = {
   activity_id TEXT NOT NULL,
   laps TEXT NOT NULL,
   points TEXT NOT NULL,
+  route TEXT,
   PRIMARY KEY (user_id, activity_id)
 )`,
   syncs: `CREATE TABLE IF NOT EXISTS syncs (
@@ -238,8 +239,11 @@ export function claimUnowned(db: DatabaseSync): void {
   );
 }
 
-/** Columns added to a table since it was first made, with their type: a table from before gets them. Mirrored in WELLNESS_ADDED in sync/cadent_sync.py. */
-const ADDED: Record<string, Record<string, string>> = { wellness: { hrv_low_ms: "INTEGER", hrv_high_ms: "INTEGER" } };
+/** Columns added to a table since it was first made, with their type: a table from before gets them. Mirrored in WELLNESS_ADDED and add_route in sync/cadent_sync.py. */
+const ADDED: Record<string, Record<string, string>> = {
+  wellness: { hrv_low_ms: "INTEGER", hrv_high_ms: "INTEGER" },
+  details: { route: "TEXT" },
+};
 
 /** Adds the ADDED columns an existing table lacks. */
 export function addColumns(db: DatabaseSync): void {

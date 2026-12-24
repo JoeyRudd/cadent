@@ -7,6 +7,7 @@ import os
 import re
 import sqlite3
 import sys
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -106,20 +107,31 @@ WHERE (excluded.stages != '[]' OR nights.stages = '[]')
 # Garmin's activityLevel for a stretch of sleep.
 STAGES = {0: "deep", 1: "light", 2: "rem", 3: "awake"}
 
-# One row per run: its Garmin laps and its samples, each a JSON array of arrays (see to_details_row).
-# Fetched once per run: the run detail screen only needs them as Garmin first recorded them.
+# One row per run: its Garmin laps, its samples and its route, each a JSON array of arrays (see to_details_row).
+# Fetched once per run: the run detail screen only needs them as Garmin first recorded them. A null route is
+# a run from before routes were kept: it's fetched once more, for the route alone.
 DETAILS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS details (
   user_id TEXT NOT NULL,
   activity_id TEXT NOT NULL,
   laps TEXT NOT NULL,
   points TEXT NOT NULL,
+  route TEXT,
   PRIMARY KEY (user_id, activity_id)
 )
 """
 
+DETAILS_UPSERT = """
+INSERT INTO details (user_id, activity_id, laps, points, route)
+VALUES (:user_id, :activity_id, :laps, :points, :route)
+ON CONFLICT(user_id, activity_id) DO UPDATE SET route = excluded.route
+"""
+
 # Samples per run: enough for a phone-width chart; Garmin downsamples to this.
 DETAIL_POINTS = 500
+
+# Places along a run's route: enough to follow the streets zoomed in on a long run.
+ROUTE_POINTS = 2000
 
 # Readiness compares last night with the 7 nights before it, so older wellness is never read.
 WELLNESS_DAYS = 7
@@ -164,7 +176,8 @@ def to_row(activity: dict) -> dict:
 
 def to_details_row(activity_id: str, splits: dict | None, details: dict | None) -> dict:
     """Laps as [distance_m, duration_s, avg_hr, max_hr, elev_gain_m, cadence_spm] and samples as
-    [elapsed_s, distance_m, hr, speed_m_s, elevation_m]. Any value but the first two can be null."""
+    [elapsed_s, distance_m, hr, speed_m_s, elevation_m]. Any value but the first two can be null.
+    The route as [longitude, latitude], empty for a run without GPS."""
     from garminconnect.activity_details import parse_activity_detail_metrics
 
     laps = [
@@ -178,6 +191,7 @@ def to_details_row(activity_id: str, splits: dict | None, details: dict | None) 
         ]
         for lap in (splits or {}).get("lapDTOs") or []
     ]
+    samples = parse_activity_detail_metrics(details or {})
     points = [
         [
             round(sample["sumDuration"]),
@@ -188,11 +202,25 @@ def to_details_row(activity_id: str, splits: dict | None, details: dict | None) 
             if sample.get("directElevation") is not None
             else None,
         ]
-        for sample in parse_activity_detail_metrics(details or {})
+        for sample in samples
         # A sample before the GPS locks has no distance yet; it can't sit on a distance axis.
         if sample.get("sumDuration") is not None and sample.get("sumDistance") is not None
     ]
-    return {"activity_id": activity_id, "laps": json.dumps(laps), "points": json.dumps(points)}
+    line = ((details or {}).get("geoPolylineDTO") or {}).get("polyline") or []
+    route = to_route((place.get("lon"), place.get("lat")) for place in line) or to_route(
+        (sample.get("directLongitude"), sample.get("directLatitude")) for sample in samples
+    )
+    return {
+        "activity_id": activity_id,
+        "laps": json.dumps(laps),
+        "points": json.dumps(points),
+        "route": json.dumps(route),
+    }
+
+
+def to_route(places: Iterable[tuple[float | None, float | None]]) -> list[list[float]]:
+    """Places to about a metre, without those from before the GPS locked (missing, or 0, 0)."""
+    return [[round(lon, 5), round(lat, 5)] for lon, lat in places if lon and lat]
 
 
 def to_wellness_row(day: str, hrv: dict | None, sleep: dict | None, stats: dict | None) -> dict:
@@ -272,15 +300,23 @@ def save(conn: sqlite3.Connection, user_id: str, activities: list[dict]) -> int:
     return len(rows)
 
 
+def add_route(conn: sqlite3.Connection) -> None:
+    """Gives a details table from before routes were kept its column."""
+    if "route" not in {column[1] for column in conn.execute("PRAGMA table_info(details)")}:
+        conn.execute("ALTER TABLE details ADD COLUMN route TEXT")
+
+
 def missing_details(conn: sqlite3.Connection, user_id: str) -> list[str]:
-    """Ids of the user's stored runs with no details row yet, newest first, at most DETAILS_PER_SYNC. From
-    every stored run, not just this sync's, so the runs past one sync's cap are fetched by the next."""
+    """Ids of the user's stored runs with no details row yet, or one from before routes were kept, newest
+    first, at most DETAILS_PER_SYNC. From every stored run, not just this sync's, so the runs past one sync's
+    cap are fetched by the next."""
     conn.execute(SCHEMA)
     conn.execute(DETAILS_SCHEMA)
+    add_route(conn)
     rows = conn.execute(
         """SELECT a.id FROM activities a
            LEFT JOIN details d ON d.user_id = a.user_id AND d.activity_id = a.id
-           WHERE a.user_id = ? AND a.type LIKE '%running%' AND d.activity_id IS NULL
+           WHERE a.user_id = ? AND a.type LIKE '%running%' AND d.route IS NULL
            ORDER BY a.date DESC, a.id DESC LIMIT ?""",
         (user_id, DETAILS_PER_SYNC),
     )
@@ -313,11 +349,8 @@ def mark_synced(conn: sqlite3.Connection, user_id: str) -> None:
 def save_details(conn: sqlite3.Connection, user_id: str, row: dict) -> None:
     with conn:
         conn.execute(DETAILS_SCHEMA)
-        conn.execute(
-            "INSERT OR REPLACE INTO details (user_id, activity_id, laps, points)"
-            " VALUES (:user_id, :activity_id, :laps, :points)",
-            {**row, "user_id": user_id},
-        )
+        add_route(conn)
+        conn.execute(DETAILS_UPSERT, {**row, "user_id": user_id})
 
 
 def save_wellness(conn: sqlite3.Connection, user_id: str, rows: list[dict]) -> int:
@@ -441,7 +474,7 @@ def fetch_details(garmin, activity_id: str) -> dict:
     return to_details_row(
         activity_id,
         garmin.get_activity_splits(activity_id),
-        garmin.get_activity_details(activity_id, maxchart=DETAIL_POINTS),
+        garmin.get_activity_details(activity_id, maxchart=DETAIL_POINTS, maxpoly=ROUTE_POINTS),
     )
 
 
@@ -482,7 +515,10 @@ def sync_user(
     wellness, night_rows = fetch_wellness(garmin, wellness_days, today)
     nights = save_wellness(conn, user_id, wellness)
     save_nights(conn, user_id, night_rows)
-    from garminconnect.exceptions import GarminConnectAuthenticationError
+    from garminconnect.exceptions import (
+        GarminConnectAuthenticationError,
+        GarminConnectNotFoundError,
+    )
 
     # One run at a time, so each run's details are kept even if a later one fails. A run Garmin keeps failing
     # on is skipped, not fatal: missing_details offers it again, and it mustn't stop every sync after it.
@@ -491,6 +527,15 @@ def sync_user(
             save_details(conn, user_id, fetch_details(garmin, activity_id))
         except GarminConnectAuthenticationError:
             raise
+        except GarminConnectNotFoundError:
+            # Deleted on Garmin since its laps were stored: there's no route to come, so it isn't asked for
+            # again, where it would keep older runs from their turn.
+            print(f"Run {activity_id} is no longer on Garmin", file=sys.stderr)
+            with conn:
+                conn.execute(
+                    "UPDATE details SET route = '[]' WHERE user_id = ? AND activity_id = ?",
+                    (user_id, activity_id),
+                )
         except Exception as error:  # noqa: BLE001 - any Garmin or parsing error for one run
             print(f"Couldn't fetch details for run {activity_id}: {error}", file=sys.stderr)
     mark_synced(conn, user_id)
