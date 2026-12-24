@@ -3,7 +3,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import type { Map as StreetMap } from "maplibre-gl";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { FOCUS_RING } from "@/components/iconButton";
 import type { Route } from "@/lib/activities";
@@ -16,6 +16,16 @@ export function RouteMap({ routes, title, summary }: { routes: Route[]; title: s
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+
+  // Going back with the map open hides this page rather than removing it, and an open modal would go on
+  // blocking taps on the page that's shown.
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    return () => {
+      element.close();
+      setOpen(false);
+    };
+  }, []);
 
   return (
     <section>
@@ -98,6 +108,7 @@ function Streets({ routes, full = false }: { routes: Route[]; full?: boolean }) 
           touchPitch: false,
           attributionControl: false,
         });
+        setFailed(false);
         map.touchZoomRotate.disableRotation();
         // OpenStreetMap's licence asks for the credit to show without a tap.
         map.addControl(new AttributionControl({ compact: false }), full ? "top-right" : "bottom-right");

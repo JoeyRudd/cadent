@@ -515,7 +515,10 @@ def sync_user(
     wellness, night_rows = fetch_wellness(garmin, wellness_days, today)
     nights = save_wellness(conn, user_id, wellness)
     save_nights(conn, user_id, night_rows)
-    from garminconnect.exceptions import GarminConnectAuthenticationError
+    from garminconnect.exceptions import (
+        GarminConnectAuthenticationError,
+        GarminConnectNotFoundError,
+    )
 
     # One run at a time, so each run's details are kept even if a later one fails. A run Garmin keeps failing
     # on is skipped, not fatal: missing_details offers it again, and it mustn't stop every sync after it.
@@ -524,6 +527,15 @@ def sync_user(
             save_details(conn, user_id, fetch_details(garmin, activity_id))
         except GarminConnectAuthenticationError:
             raise
+        except GarminConnectNotFoundError:
+            # Deleted on Garmin since its laps were stored: there's no route to come, so it isn't asked for
+            # again, where it would keep older runs from their turn.
+            print(f"Run {activity_id} is no longer on Garmin", file=sys.stderr)
+            with conn:
+                conn.execute(
+                    "UPDATE details SET route = '[]' WHERE user_id = ? AND activity_id = ?",
+                    (user_id, activity_id),
+                )
         except Exception as error:  # noqa: BLE001 - any Garmin or parsing error for one run
             print(f"Couldn't fetch details for run {activity_id}: {error}", file=sys.stderr)
     mark_synced(conn, user_id)

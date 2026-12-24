@@ -439,6 +439,32 @@ def test_sync_skips_a_run_whose_details_fail_and_still_marks_the_sync(monkeypatc
     assert missing_details(conn, "u1") == ["1"]
 
 
+def test_sync_stops_asking_for_the_route_of_a_run_deleted_on_garmin(monkeypatch, tmp_path):
+    from garminconnect.exceptions import GarminConnectNotFoundError
+
+    class FakeGarmin:
+        def get_full_name(self):
+            return "Test"
+
+        def get_activities_by_date(self, start, end):
+            return []
+
+        def get_activity_splits(self, activity_id):
+            raise GarminConnectNotFoundError("API Error 404")
+
+    monkeypatch.setattr("cadent_sync.tokens_dir", lambda user_id: tmp_path)
+    monkeypatch.setattr("cadent_sync.login", lambda user_id: FakeGarmin())
+    monkeypatch.setattr("cadent_sync.fetch_wellness", lambda *args: ([], []))
+    conn = sqlite3.connect(":memory:")
+    save(conn, "u1", [activity(activityId=1)])
+    save_details(conn, "u1", {**to_details_row("1", SPLITS, DETAILS), "route": None})
+    assert missing_details(conn, "u1") == ["1"]
+    sync_user(conn, "u1", 1, 0)
+    assert missing_details(conn, "u1") == []
+    # What was stored before stays.
+    assert len(json.loads(conn.execute("SELECT laps FROM details").fetchone()[0])) == 2
+
+
 def test_today_follows_the_users_time_zone_and_falls_back_to_the_servers():
     conn = sqlite3.connect(":memory:")
     assert today_for(conn, "u1") == date.today()  # no accounts table at all
