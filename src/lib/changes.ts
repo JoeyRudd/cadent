@@ -5,7 +5,7 @@
 import { activitiesBetween, dbPath, readTable, writeTable, type Activity } from "./activities";
 import { checkPlan, historyRange } from "./check";
 import type { Finding } from "./rules";
-import { km } from "./format";
+import { km, shortDayLabel } from "./format";
 import { savedLiftDays, withLifts } from "./lifts";
 import { currentPlan } from "./moves";
 import { runOn, type Plan, type Run } from "./plan";
@@ -13,7 +13,7 @@ import { getPlan, NO_PLAN } from "./plans";
 import { savedRunDays, withRunDays } from "./rundays";
 import { TABLES } from "./scope";
 import { countedFrom, lastSynced } from "./sync";
-import { isRun } from "./week";
+import { isRun, statusOf } from "./week";
 
 /** Planned date → the run's new distance in metres. Keyed by the plan's date, like Moves. */
 export type Changes = Record<string, number>;
@@ -82,13 +82,28 @@ export function checkChange(
   return { warnings: after.filter((f) => f.day === planned).map((f) => f.message) };
 }
 
-/** checkChange for a run already done, `ran` being that day's runs. The longest single one counts, as in the rules. */
-function checkDone(run: Run, ran: Activity[], distance_m: number): ChangeResult {
+/** How far over the cap in checkDone still passes, so a length that reads the same as what was run is allowed. */
+const ROUNDING_M = 100;
+
+/**
+ * checkChange for `run`, already done, `ran` being that day's runs. The longest single one counts, as in the
+ * rules, unless the plan has the run on a later day: they'd count it there, where nothing that long was run.
+ * Never refused for a safety rule, since it's been run, but says what the rules newly make of the plan.
+ */
+function checkDone(current: { plan: Plan; history: Activity[]; from: string }, run: Run, ran: Activity[], distance_m: number, today: string): ChangeResult {
   const bad = lengthError(distance_m);
   if (bad) return { error: bad };
-  const most = Math.max(run.distance_m, run.planned_distance_m ?? 0, ...ran.map((a) => a.distance_m));
-  if (distance_m > most) return { error: `You've already run that day, so its plan can't go over ${km(most)} km.` };
-  return { warnings: [] };
+  const planned = run.planned_date ?? run.date;
+  const counted = planned > run.date ? [] : ran.map((a) => a.distance_m);
+  const most = Math.max(run.distance_m, run.planned_distance_m ?? 0, ...counted);
+  if (distance_m > most + ROUNDING_M) return { error: `You've already run that day, so its plan can't go over ${km(most)} km.` };
+  const errors = (plan: Plan) => checkPlan(plan, current.history, today, current.from).filter((f) => f.severity === "error");
+  const before = new Set(errors(current.plan).map((f) => f.day));
+  return {
+    warnings: errors(withChanges(current.plan, { [planned]: distance_m }))
+      .filter((f) => !before.has(f.day))
+      .map((f) => `${shortDayLabel(f.day)}: ${f.message}`),
+  };
 }
 
 /**
@@ -143,10 +158,14 @@ export function tryChange(
   if (!current) return { error: NO_PLAN };
   const run = runOn(currentPlan(userId, today, file) ?? current.plan, day);
   const ran = activitiesBetween(userId, day, day, file).filter(isRun);
-  const done = run && (run.planned_date ?? day) === planned && ran.length > 0;
-  const result = done
-    ? checkDone(run, ran, distance_m)
-    : checkChange(current.plan, current.history, planned, distance_m, today, day, current.from);
+  const sum = (of: "distance_m" | "duration_s") => ran.reduce((total, a) => total + a[of], 0);
+  const same = run && (run.planned_date ?? day) === planned && ran.length > 0;
+  // One only part run today can still be made longer, so the rules check that as for any run to come.
+  const underWay = same && statusOf([run], { distance_m: sum("distance_m"), duration_s: sum("duration_s") }, day, today) === "upcoming";
+  const result =
+    same && !(underWay && distance_m > run.distance_m)
+      ? checkDone(current, run, ran, distance_m, today)
+      : checkChange(current.plan, current.history, planned, distance_m, today, day, current.from);
   if (!("error" in result)) saveChange(userId, planned, distance_m, file);
   return result;
 }
