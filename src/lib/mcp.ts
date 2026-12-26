@@ -178,7 +178,7 @@ const TOOLS: Tool[] = [
   {
     name: "change_run_distance",
     description:
-      "Sets the distance of an upcoming run, found by the day it's on now. Refused when it would break a safety rule " +
+      "Sets the planned distance of an upcoming run, or of one already done, found by the day it's on now. For an upcoming run, refused when it would break a safety rule " +
       "(for example a long run over 110% of the longest in the last 30 days). Pass reset: true to go back to the plan's distance.",
     inputSchema: {
       type: "object",

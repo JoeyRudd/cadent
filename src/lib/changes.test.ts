@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { writeTable, type Activity } from "./activities";
 import { changedPlan, checkChange, saveChange, savedChanges, tryChange, withChanges } from "./changes";
 import { saveLiftDay } from "./lifts";
-import { withMoves } from "./moves";
+import { saveMove, withMoves } from "./moves";
 import { sessionsOn, shippedPlan, type Plan } from "./plan";
 import { savePlan } from "./plans";
 import { TABLES } from "./scope";
@@ -130,6 +130,51 @@ describe("tryChange", () => {
   it("saves nothing when the change is refused", () => {
     expect(tryChange(USER, first.date, 500, BEFORE, first.date, file)).toHaveProperty("error");
     expect(savedChanges(USER, file)).toEqual({});
+  });
+});
+
+describe("tryChange on a run already done", () => {
+  const record = (file: string, date: string, distance_m: number) =>
+    writeTable(
+      TABLES.activities,
+      (db) =>
+        db
+          .prepare("INSERT INTO activities (user_id, id, date, type, distance_m, duration_s) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(USER, date, date, "running", distance_m, 2000),
+      file,
+    );
+  const setUp = (name: string) => {
+    const file = path.join(dir, name);
+    savePlan(USER, PLAN, file);
+    return file;
+  };
+
+  it("changes a past run only once Garmin has recorded it", () => {
+    const file = setUp("done.db");
+    const change = (distance_m: number) => tryChange(USER, "2026-11-03", distance_m, "2026-11-04", "2026-11-03", file);
+    expect(change(6000)).toHaveProperty("error");
+    record(file, "2026-11-03", 6000);
+    expect(change(80000)).toHaveProperty("error");
+    expect(change(6000)).toEqual({ warnings: [] });
+    expect(savedChanges(USER, file)).toEqual({ "2026-11-03": 6000 });
+  });
+
+  it("doesn't raise the limit on long runs to come", () => {
+    const file = setUp("limit.db");
+    record(file, "2026-11-03", 14000);
+    expect(tryChange(USER, "2026-11-03", 30000, "2026-11-03", "2026-11-03", file)).toEqual({ warnings: [] });
+    // 110% of the 14 km that was run, not of the 30 km now planned.
+    expect(tryChange(USER, "2026-11-07", 16000, "2026-11-03", "2026-11-07", file)).toHaveProperty("error");
+    expect(tryChange(USER, "2026-11-07", 15000, "2026-11-03", "2026-11-07", file)).toEqual({ warnings: [] });
+  });
+
+  it("leaves a run done on another day alone when its own day has an extra run", () => {
+    const file = setUp("moved.db");
+    saveMove(USER, "2026-11-03", "2026-11-05", file);
+    saveMove(USER, "2026-11-07", "2026-11-04", file);
+    for (const day of ["2026-11-03", "2026-11-04", "2026-11-05"]) record(file, day, 8000);
+    expect(tryChange(USER, "2026-11-03", 6000, "2026-11-06", "2026-11-03", file)).toHaveProperty("error");
+    expect(tryChange(USER, "2026-11-03", 6000, "2026-11-06", "2026-11-05", file)).toEqual({ warnings: [] });
   });
 });
 

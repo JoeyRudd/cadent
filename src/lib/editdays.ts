@@ -1,9 +1,9 @@
 // Adding a run to a day and deleting one, checked against the plan as it stands. Server-only.
 
 import { activitiesBetween, dbPath } from "./activities";
-import { changedPlan, MAX_M, MIN_M, planFindings, type ChangeResult } from "./changes";
+import { changedPlan, lengthError, planFindings, type ChangeResult } from "./changes";
 import { checkPlan } from "./check";
-import { km, shortDayLabel } from "./format";
+import { shortDayLabel } from "./format";
 import { canDelete, currentPlan, savedPlan, savedWarnings } from "./moves";
 import { allSessions, isDay, runOn, type Plan, type Run } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
@@ -32,9 +32,8 @@ export function tryAddRun(userId: string, date: string, type: string, distance_m
   if (!isDay(date) || !weekBounds(shown, date)) return { error: "Pick a day in your plan." };
   if (date < today) return { error: "That day is in the past." };
   if (!(ADD_TYPES as readonly string[]).includes(type)) return { error: "Pick a kind of run." };
-  if (!Number.isInteger(distance_m) || distance_m < MIN_M || distance_m > MAX_M) {
-    return { error: `Pick a distance from ${km(MIN_M)} to ${km(MAX_M)} km, in whole metres.` };
-  }
+  const bad = lengthError(distance_m);
+  if (bad) return { error: bad };
   if (runOn(shown, date)) return { error: "That day already has a run." };
   if (activitiesBetween(userId, date, date, file).some(isRun)) return { error: "You've already run that day." };
 
