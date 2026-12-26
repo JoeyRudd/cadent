@@ -92,9 +92,9 @@ async function Detail({
   // Back goes to the week it was opened from, otherwise to Today.
   const back = from === "week" ? `/week?start=${weekBounds(moved, date)?.start ?? mondayOf(date)}` : "/";
 
-  // A run still to do can be made longer or shorter; any run that can move (a skipped one, or one moved and
+  // A run still to do, or done, can have its planned length changed, but not a skipped one; any run that can move (a skipped one, or one moved and
   // then run, to move back) can go to another day.
-  const lengthens = run && !recorded && date >= today;
+  const lengthens = run && (recorded || date >= today);
   const movable = run && canMove(moved, run, !!recorded);
   const deletion = run && !recorded ? checkDelete(user.id, date, today) : undefined;
   const edit = run && (lengthens || movable) && (

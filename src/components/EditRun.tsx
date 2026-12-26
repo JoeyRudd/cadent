@@ -16,7 +16,7 @@ export type EditDay = MoveDay & { figure?: string; warnings: string[] };
 
 type Props = {
   action: (prev: SaveResult | undefined, form: FormData) => Promise<SaveResult>;
-  /** Undefined for a run that can only move (skipped, or already run). */
+  /** Undefined for a run that can only move (skipped). */
   length?: Length;
   /** Where it can go. Undefined for a run that stays on its day. */
   move?: {
