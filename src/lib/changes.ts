@@ -82,22 +82,13 @@ export function checkChange(
   return { warnings: after.filter((f) => f.day === planned).map((f) => f.message) };
 }
 
-/**
- * `changes` as the safety rules count them: a run already done counts at the distance Garmin recorded, so
- * changing its planned length afterwards can't raise or lower the limit on the long runs to come.
- */
-function countedChanges(userId: string, changes: Changes, today: string, file: string): Changes {
-  const shown = Object.keys(changes).length > 0 ? currentPlan(userId, today, file) : undefined;
-  if (!shown) return changes;
-  const ran = activitiesBetween(userId, shown.weeks[0].start, today, file).filter(isRun);
-  const counted = { ...changes };
-  for (const s of shown.weeks.flatMap((w) => w.sessions)) {
-    const planned = s.kind === "run" ? (s.planned_date ?? s.date) : undefined;
-    if (planned === undefined || changes[planned] === undefined) continue;
-    const that = ran.filter((a) => a.date === s.date);
-    if (that.length > 0) counted[planned] = that.reduce((sum, a) => sum + a.distance_m, 0);
-  }
-  return counted;
+/** checkChange for a run already done, `ran` being that day's runs. The longest single one counts, as in the rules. */
+function checkDone(run: Run, ran: Activity[], distance_m: number): ChangeResult {
+  const bad = lengthError(distance_m);
+  if (bad) return { error: bad };
+  const most = Math.max(run.distance_m, run.planned_distance_m ?? 0, ...ran.map((a) => a.distance_m));
+  if (distance_m > most) return { error: `You've already run that day, so its plan can't go over ${km(most)} km.` };
+  return { warnings: [] };
 }
 
 /**
@@ -116,7 +107,7 @@ export function changedPlan(
   const written = getPlan(userId, file);
   if (!written) return undefined;
   const changed = withLifts(
-    withChanges(withRunDays(written, savedRunDays(userId, file)), countedChanges(userId, savedChanges(userId, file), today, file)),
+    withChanges(withRunDays(written, savedRunDays(userId, file)), savedChanges(userId, file)),
     savedLiftDays(userId, file),
   );
   const synced = lastSynced(userId, file);
@@ -133,8 +124,8 @@ export function planFindings(userId: string, today: string, file = dbPath()): Fi
 
 /**
  * Sets the run planned on `planned` (now on `day`) to `distance_m` if checkChange allows it, or with no distance
- * puts it back to the plan's. A run already done can be any length: it's only what the run is compared with,
- * since the rules count what was run (countedChanges).
+ * puts it back to the plan's. A run already done can be shortened freely, but be no longer than was run or planned:
+ * the rules may still count it as planned, so a longer one would raise the limit on the long runs to come.
  */
 export function tryChange(
   userId: string,
@@ -151,13 +142,11 @@ export function tryChange(
   const current = changedPlan(userId, today, file);
   if (!current) return { error: NO_PLAN };
   const run = runOn(currentPlan(userId, today, file) ?? current.plan, day);
-  const done = run && (run.planned_date ?? day) === planned && activitiesBetween(userId, day, day, file).some(isRun);
-  const bad = lengthError(distance_m);
-  const result: ChangeResult = !done
-    ? checkChange(current.plan, current.history, planned, distance_m, today, day, current.from)
-    : bad
-      ? { error: bad }
-      : { warnings: [] };
+  const ran = activitiesBetween(userId, day, day, file).filter(isRun);
+  const done = run && (run.planned_date ?? day) === planned && ran.length > 0;
+  const result = done
+    ? checkDone(run, ran, distance_m)
+    : checkChange(current.plan, current.history, planned, distance_m, today, day, current.from);
   if (!("error" in result)) saveChange(userId, planned, distance_m, file);
   return result;
 }

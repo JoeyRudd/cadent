@@ -134,13 +134,13 @@ describe("tryChange", () => {
 });
 
 describe("tryChange on a run already done", () => {
-  const record = (file: string, date: string, distance_m: number) =>
+  const record = (file: string, date: string, distance_m: number, id = date) =>
     writeTable(
       TABLES.activities,
       (db) =>
         db
           .prepare("INSERT INTO activities (user_id, id, date, type, distance_m, duration_s) VALUES (?, ?, ?, ?, ?, ?)")
-          .run(USER, date, date, "running", distance_m, 2000),
+          .run(USER, id, date, "running", distance_m, 2000),
       file,
     );
   const setUp = (name: string) => {
@@ -159,13 +159,19 @@ describe("tryChange on a run already done", () => {
     expect(savedChanges(USER, file)).toEqual({ "2026-11-03": 6000 });
   });
 
-  it("doesn't raise the limit on long runs to come", () => {
+  it("goes up to the longest single run that day, or back up to the plan's, and no further", () => {
     const file = setUp("limit.db");
-    record(file, "2026-11-03", 14000);
-    expect(tryChange(USER, "2026-11-03", 30000, "2026-11-03", "2026-11-03", file)).toEqual({ warnings: [] });
-    // 110% of the 14 km that was run, not of the 30 km now planned.
-    expect(tryChange(USER, "2026-11-07", 16000, "2026-11-03", "2026-11-07", file)).toHaveProperty("error");
-    expect(tryChange(USER, "2026-11-07", 15000, "2026-11-03", "2026-11-07", file)).toEqual({ warnings: [] });
+    const change = (distance_m: number) => tryChange(USER, "2026-11-03", distance_m, "2026-11-03", "2026-11-03", file);
+    record(file, "2026-11-03", 2000);
+    expect(change(9000)).toHaveProperty("error");
+    expect(change(6000)).toEqual({ warnings: [] });
+    expect(change(8000)).toEqual({ warnings: [] });
+    record(file, "2026-11-03", 10000, "second");
+    expect(change(12000)).toHaveProperty("error");
+    expect(change(10000)).toEqual({ warnings: [] });
+    // 110% of the 10 km that was run.
+    expect(tryChange(USER, "2026-11-07", 15000, "2026-11-03", "2026-11-07", file)).toHaveProperty("error");
+    expect(tryChange(USER, "2026-11-07", 11000, "2026-11-03", "2026-11-07", file)).toEqual({ warnings: [] });
   });
 
   it("leaves a run done on another day alone when its own day has an extra run", () => {
