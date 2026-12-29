@@ -69,7 +69,7 @@ export function Sheet({ narrow, className = "", children }: { narrow?: boolean; 
   );
 }
 
-/** The two halves, empty, so a page doesn't jump when it streams in. */
+/** The two halves, empty, while a page that isn't one of the app's own (signing in, connecting Claude) streams in. The rest: Loading.tsx. */
 export function PagePlaceholder() {
   return (
     <>

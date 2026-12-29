@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { HeroFigure, HeroWords } from "@/components/Hero";
-import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { LoadingShoes } from "@/components/Loading";
+import { Page, Sheet, Top } from "@/components/Page";
 import { SavedSelectRow } from "@/components/SelectRow";
 import { SettingsGroup } from "@/components/SettingsGroup";
 import { AddShoes, ShoeRow } from "@/components/ShoeForm";
@@ -25,7 +26,7 @@ const BACK = { href: "/settings", label: "Back to Settings" };
 export default function ShoesPage() {
   return (
     <Page>
-      <Suspense fallback={<PagePlaceholder />}>
+      <Suspense fallback={<LoadingShoes />}>
         <Shoes />
       </Suspense>
     </Page>

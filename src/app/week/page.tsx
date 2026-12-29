@@ -8,8 +8,9 @@ import { Arrow, Chevron } from "@/components/Chevron";
 import { FOCUS_RING, PLAIN_ICON_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
 import { WeekChart } from "@/components/charts/WeekChart";
 import { HeroFigure, HeroWords } from "@/components/Hero";
+import { LoadingWeek } from "@/components/Loading";
 import { NoPlan } from "@/components/NoPlan";
-import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, Sheet, Top } from "@/components/Page";
 import { WeekDays } from "@/components/WeekDays";
 import { activitiesBetween } from "@/lib/activities";
 import { planFindings } from "@/lib/changes";
@@ -27,7 +28,7 @@ import { addDays, chartWeeks, dayParam, mondayOf, neighbourWeeks, weekBounds, we
 export default function WeekPage({ searchParams }: PageProps<"/week">) {
   return (
     <Page>
-      <Suspense fallback={<PagePlaceholder />}>
+      <Suspense fallback={<LoadingWeek />}>
         <ShownWeek searchParams={searchParams} />
       </Suspense>
     </Page>

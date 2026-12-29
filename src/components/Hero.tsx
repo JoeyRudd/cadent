@@ -23,7 +23,7 @@ export function HeroFigure({
   unit,
   backup,
   ...rest
-}: Props & { title: string; aside?: ReactNode; value: string; unit: string; backup?: string }) {
+}: Props & { title: ReactNode; aside?: ReactNode; value: ReactNode; unit: ReactNode; backup?: string }) {
   return (
     <section className="flex flex-col gap-6">
       <div>
@@ -43,7 +43,7 @@ export function HeroFigure({
 }
 
 /** The same for a page whose headline is words: "Last night", "Good to go". `tone` colours the words. */
-export function HeroWords({ over, title, tone = "plain", ...rest }: Props & { over: string; title: string }) {
+export function HeroWords({ over, title, tone = "plain", ...rest }: Props & { over: ReactNode; title: ReactNode }) {
   return (
     <section className="flex flex-col gap-5">
       <div>

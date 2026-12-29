@@ -8,7 +8,8 @@ import { ClaudeConnect } from "@/components/ClaudeConnect";
 import { GarminConnect } from "@/components/GarminConnect";
 import { HeroWords } from "@/components/Hero";
 import { FOCUS_RING, RAISED_BUTTON, ROW_LINK } from "@/components/iconButton";
-import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { LoadingSettings } from "@/components/Loading";
+import { Page, Sheet, Top } from "@/components/Page";
 import { PlanImport } from "@/components/PlanImport";
 import { type Option, SavedSelectRow } from "@/components/SelectRow";
 import { SETTINGS_ROW, SettingsGroup } from "@/components/SettingsGroup";
@@ -28,7 +29,7 @@ import { savePrefs, saveTimeZone } from "./actions";
 export default function SettingsPage() {
   return (
     <Page>
-      <Suspense fallback={<PagePlaceholder />}>
+      <Suspense fallback={<LoadingSettings />}>
         <Settings />
       </Suspense>
     </Page>

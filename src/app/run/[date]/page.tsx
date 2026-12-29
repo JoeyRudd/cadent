@@ -7,10 +7,11 @@ import { CheckIn } from "@/components/CheckIn";
 import { EditRun, type EditDay } from "@/components/EditRun";
 import { Figure } from "@/components/Figure";
 import { HeroFigure, HeroWords, type Tone } from "@/components/Hero";
-import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, Sheet, Top } from "@/components/Page";
 import { Session, UpNext } from "@/components/Planned";
 import { toHold } from "@/components/RunCard";
 import { ROW_LINK } from "@/components/iconButton";
+import { LoadingRun } from "@/components/Loading";
 import { NoPlan } from "@/components/NoPlan";
 import { RouteMap } from "@/components/RouteMap";
 import { RunData } from "@/components/RunData";
@@ -50,7 +51,7 @@ import { deleteRunFor, saveCheckInFor, saveRunFor } from "./actions";
 export default function RunPage({ params, searchParams }: PageProps<"/run/[date]">) {
   return (
     <Page>
-      <Suspense fallback={<PagePlaceholder />}>
+      <Suspense fallback={<LoadingRun />}>
         <Detail params={params} searchParams={searchParams} />
       </Suspense>
     </Page>

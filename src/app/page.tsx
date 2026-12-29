@@ -3,8 +3,9 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { HeroWords } from "@/components/Hero";
+import { LoadingToday } from "@/components/Loading";
 import { NoPlan } from "@/components/NoPlan";
-import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, Sheet, Top } from "@/components/Page";
 import { Readiness } from "@/components/Readiness";
 import { RunCard } from "@/components/RunCard";
 import { SyncButton } from "@/components/SyncButton";
@@ -35,7 +36,7 @@ import { readinessOn, wellnessBetween } from "@/lib/wellness";
 export default function Home() {
   return (
     <Page>
-      <Suspense fallback={<PagePlaceholder />}>
+      <Suspense fallback={<LoadingToday />}>
         <Today />
       </Suspense>
     </Page>
