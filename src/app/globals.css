@@ -132,6 +132,11 @@ html {
   -webkit-touch-callout: none;
 }
 
+/* The page behind an open sheet stays where it is. */
+:root:has(dialog:modal) {
+  overflow: hidden;
+}
+
 a,
 button {
   -webkit-user-select: none;

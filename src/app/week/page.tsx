@@ -35,7 +35,8 @@ export default function WeekPage({ searchParams }: PageProps<"/week">) {
   );
 }
 
-const weekHref = (start: string) => `/week?start=${start}`;
+/** This week is the tab itself, so Back from one of its runs (run/[date]) finds it where it was left. */
+const weekHref = (start: string, thisWeek: string) => (start === thisWeek ? "/week" : `/week?start=${start}`);
 
 // Reads the clock and the database, so it renders per request instead of at build time.
 // `?start=` picks the week (any day in it works); without it, this week.
@@ -64,12 +65,12 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
         narrow
         bar={
           <div className="-mx-3 flex flex-1 items-center gap-2">
-            <PageLink start={prev} label="Previous week" />
+            <PageLink start={prev} thisWeek={thisWeek} label="Previous week" />
             <p className="flex-1 text-center font-medium">
               {shortDate(start)} to {shortDate(addDays(start, 6))}
               {start !== thisWeek && <span className="font-normal text-muted">, {weeksAway(start, thisWeek).toLowerCase()}</span>}
             </p>
-            <PageLink start={next} label="Next week" next />
+            <PageLink start={next} thisWeek={thisWeek} label="Next week" next />
           </div>
         }
       >
@@ -206,10 +207,10 @@ function BackToThisWeek() {
 }
 
 /** Previous or next week, or an empty space of the same size at the ends of the plan. */
-function PageLink({ start, label, next }: { start?: string; label: string; next?: boolean }) {
+function PageLink({ start, thisWeek, label, next }: { start?: string; thisWeek: string; label: string; next?: boolean }) {
   if (!start) return <span className="size-11" />;
   return (
-    <Link href={weekHref(start)} aria-label={label} className={PLAIN_ICON_BUTTON}>
+    <Link href={weekHref(start, thisWeek)} aria-label={label} className={PLAIN_ICON_BUTTON}>
       <Arrow next={next} />
     </Link>
   );
