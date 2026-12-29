@@ -18,6 +18,8 @@ services:
       # The Claude connector (docs/home-server.md): off while either is empty.
       CADENT_URL: ${CADENT_URL:-}
       CADENT_PUBLIC_URL: ${CADENT_PUBLIC_URL:-}
+    # Room for the app (about 200 MB) and a Garmin sync beside it; a runaway process can't take the host down.
+    mem_limit: 1g
     restart: unless-stopped
 
 volumes:
