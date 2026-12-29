@@ -8,13 +8,14 @@ import { ClaudeConnect } from "@/components/ClaudeConnect";
 import { GarminConnect } from "@/components/GarminConnect";
 import { HeroWords } from "@/components/Hero";
 import { FOCUS_RING, RAISED_BUTTON, ROW_LINK } from "@/components/iconButton";
-import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { PlanImport } from "@/components/PlanImport";
 import { type Option, SavedSelectRow } from "@/components/SelectRow";
 import { SETTINGS_ROW, SettingsGroup } from "@/components/SettingsGroup";
 import { planFindings } from "@/lib/changes";
 import { dayLabel } from "@/lib/format";
 import { garminAccount } from "@/lib/garmin";
+import { DEEPER } from "@/lib/navigation";
 import { claudeConnected, connectorUrls } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
 import { getPlan } from "@/lib/plans";
@@ -26,11 +27,11 @@ import { savePrefs, saveTimeZone } from "./actions";
 
 export default function SettingsPage() {
   return (
-    <main className={PAGE}>
+    <Page>
       <Suspense fallback={<PagePlaceholder />}>
         <Settings />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
@@ -46,7 +47,7 @@ async function Settings() {
       <Sheet className="md:grid-cols-2 md:items-start md:gap-x-12">
         <Connections userId={user.id} />
         <SettingsGroup title="Gear">
-          <Link href="/shoes" className={`${SETTINGS_ROW} ${ROW_LINK}`}>
+          <Link href="/shoes" transitionTypes={DEEPER} className={`${SETTINGS_ROW} ${ROW_LINK}`}>
             <span className="flex-1 font-medium">Shoes</span>
             <ShoeCount userId={user.id} />
             <Chevron />
@@ -98,7 +99,7 @@ function TrainingPlan({ user }: { user: SessionUser }) {
       ]}
     >
       <div className="grid grid-cols-2 gap-2.5">
-        <Link href="/check?from=settings" className={RAISED_BUTTON}>
+        <Link href="/check?from=settings" transitionTypes={DEEPER} className={RAISED_BUTTON}>
           Plan check
         </Link>
         <PlanImport replacing />

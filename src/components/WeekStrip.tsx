@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Chevron } from "@/components/Chevron";
 import { FOCUS_RING, ROW_LINK } from "@/components/iconButton";
 import { dist, runTime, weekTotals, weekday, type Prefs } from "@/lib/format";
+import { DEEPER } from "@/lib/navigation";
 import type { Week, WeekDay } from "@/lib/week";
 
 /** A day's main figure: what was run once anything was (today stays "upcoming" until it ends), otherwise what's planned. */
@@ -75,7 +76,7 @@ export function WeekStrip({ week, today, prefs }: { week: Week; today: string; p
           return (
             <li key={day.date}>
               {isRunDay ? (
-                <Link href={`/run/${day.date}`} className={`${column} ${isToday ? FOCUS_RING : ROW_LINK}`}>
+                <Link href={`/run/${day.date}`} transitionTypes={DEEPER} className={`${column} ${isToday ? FOCUS_RING : ROW_LINK}`}>
                   {content}
                 </Link>
               ) : (

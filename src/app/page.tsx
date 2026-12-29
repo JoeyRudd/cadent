@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { HeroWords } from "@/components/Hero";
 import { NoPlan } from "@/components/NoPlan";
-import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { Readiness } from "@/components/Readiness";
 import { RunCard } from "@/components/RunCard";
 import { SyncButton } from "@/components/SyncButton";
@@ -25,6 +25,7 @@ import {
   type Prefs,
 } from "@/lib/format";
 import { currentPlan } from "@/lib/moves";
+import { DEEPER } from "@/lib/navigation";
 import { localDate, nextRun, sessionsOn, type Lift, type Plan, type Run } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
 import { lastSynced } from "@/lib/sync";
@@ -33,11 +34,11 @@ import { readinessOn, wellnessBetween } from "@/lib/wellness";
 
 export default function Home() {
   return (
-    <main className={PAGE}>
+    <Page>
       <Suspense fallback={<PagePlaceholder />}>
         <Today />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
@@ -148,7 +149,7 @@ function Hero({
       ]}
     >
       {next && (
-        <Link href={`/run/${next.date}`} className={RAISED_BUTTON}>
+        <Link href={`/run/${next.date}`} transitionTypes={DEEPER} className={RAISED_BUTTON}>
           {tomorrow ? "See tomorrow’s run" : "See next run"}
         </Link>
       )}

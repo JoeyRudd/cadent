@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { HeroWords, type Tone } from "@/components/Hero";
 import { NightMeasures } from "@/components/NightMeasures";
-import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { BADGES } from "@/components/Readiness";
 import { shortDayLabel, weekday } from "@/lib/format";
 import type { Night } from "@/lib/night";
@@ -17,11 +17,11 @@ const NIGHTS = 14;
 
 export default function NightPage() {
   return (
-    <main className={PAGE}>
+    <Page>
       <Suspense fallback={<PagePlaceholder />}>
         <Night />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 

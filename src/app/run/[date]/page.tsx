@@ -7,7 +7,7 @@ import { CheckIn } from "@/components/CheckIn";
 import { EditRun, type EditDay } from "@/components/EditRun";
 import { Figure } from "@/components/Figure";
 import { HeroFigure, HeroWords, type Tone } from "@/components/Hero";
-import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { Session, UpNext } from "@/components/Planned";
 import { toHold } from "@/components/RunCard";
 import { ROW_LINK } from "@/components/iconButton";
@@ -49,11 +49,11 @@ import { deleteRunFor, saveCheckInFor, saveRunFor } from "./actions";
 
 export default function RunPage({ params, searchParams }: PageProps<"/run/[date]">) {
   return (
-    <main className={PAGE}>
+    <Page>
       <Suspense fallback={<PagePlaceholder />}>
         <Detail params={params} searchParams={searchParams} />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
@@ -89,8 +89,9 @@ async function Detail({
     gapText = `${Math.abs(gap).toFixed(1)} ${units}`;
   }
   const outcome = verdict(detail, gapText, units);
-  // Back goes to the week it was opened from, otherwise to Today.
-  const back = from === "week" ? `/week?start=${weekBounds(moved, date)?.start ?? mondayOf(date)}` : "/";
+  // Back goes to the week it was opened from, otherwise to Today. This week is the Week tab itself, where it was left.
+  const weekStart = (day: string) => weekBounds(moved, day)?.start ?? mondayOf(day);
+  const back = from !== "week" ? "/" : weekStart(date) === weekStart(today) ? "/week" : `/week?start=${weekStart(date)}`;
 
   // A run still to do, or done, can have its planned length changed, but not a skipped one; any run that can move (a skipped one, or one moved and
   // then run, to move back) can go to another day.

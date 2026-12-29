@@ -4,6 +4,7 @@ import { Chevron } from "@/components/Chevron";
 import { Figure } from "@/components/Figure";
 import { ROW_LINK } from "@/components/iconButton";
 import { hoursMinutes } from "@/lib/format";
+import { DEEPER } from "@/lib/navigation";
 import type { HrvStatus, Readiness as ReadinessData } from "@/lib/wellness";
 
 // Garmin's HRV status, said plainly. Only balanced is a clear go; the rest are gentle, not warnings.
@@ -21,7 +22,7 @@ export function Readiness({ readiness }: { readiness: ReadinessData }) {
   const badge = status && BADGES[status];
 
   return (
-    <Link href="/night" className={`-m-3 flex flex-col gap-3.5 rounded-card p-3 ${ROW_LINK}`}>
+    <Link href="/night" transitionTypes={DEEPER} className={`-m-3 flex flex-col gap-3.5 rounded-card p-3 ${ROW_LINK}`}>
       <div className="flex items-center gap-1">
         <h2 className={`flex-1 text-lg font-semibold ${badge && !badge.good ? "text-off-plan" : ""}`}>{badge?.label ?? "Last night"}</h2>
         {badge && <span className="text-sm text-muted">Last night</span>}

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { StatusWord } from "@/components/StatusWord";
 import { FOCUS_RING, ROW_LINK } from "@/components/iconButton";
 import { changedNote, distance, runLabel, runTime, targetText, timeAndPace, weekday, type Prefs } from "@/lib/format";
+import { DEEPER } from "@/lib/navigation";
 import type { WeekDay } from "@/lib/week";
 
 /** Gentle words for an off-plan day. */
@@ -60,7 +61,7 @@ export function WeekDayRow({ day, isToday, prefs }: { day: WeekDay; isToday: boo
   );
 
   return hasRun ? (
-    <Link href={`/run/${day.date}?from=week`} className={`${className} ${isToday ? FOCUS_RING : ROW_LINK}`}>
+    <Link href={`/run/${day.date}?from=week`} transitionTypes={DEEPER} className={`${className} ${isToday ? FOCUS_RING : ROW_LINK}`}>
       {content}
     </Link>
   ) : (

@@ -6,7 +6,7 @@ import { Chevron } from "@/components/Chevron";
 import { HeroWords } from "@/components/Hero";
 import { FOCUS_RING } from "@/components/iconButton";
 import { NoPlan } from "@/components/NoPlan";
-import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { changedPlan } from "@/lib/changes";
 import { checkPlan } from "@/lib/check";
 import { ago, dayLabel, shortDate } from "@/lib/format";
@@ -21,11 +21,11 @@ type WeekFindings = { index: number; start: string; findings: Finding[] };
 
 export default function Check({ searchParams }: PageProps<"/check">) {
   return (
-    <main className={PAGE}>
+    <Page>
       <Suspense fallback={<PagePlaceholder />}>
         <Findings searchParams={searchParams} />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
