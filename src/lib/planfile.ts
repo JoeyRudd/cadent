@@ -239,8 +239,8 @@ function read(raw: unknown, errors: string[]): Plan {
   };
 }
 
-/** `raw` as a Plan, or what to fix. */
-function readPlan(raw: unknown): PlanResult {
+/** `raw`, already out of JSON, as a Plan, or what to fix. */
+export function readPlan(raw: unknown): PlanResult {
   const errors: string[] = [];
   let plan: Plan | undefined;
   try {

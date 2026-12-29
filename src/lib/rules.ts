@@ -22,7 +22,7 @@ export const MAX_RATIO = 1.1;
 export const WINDOW_DAYS = 30;
 
 export const MIN_RUN = "MIN_RUN";
-const MIN_DISTANCE_M = 5000;
+export const MIN_DISTANCE_M = 5000;
 
 export const REST_DAY = "REST_DAY";
 export const LONG_AFTER_FULL_BODY = "LONG_AFTER_FULL_BODY";
