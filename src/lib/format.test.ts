@@ -5,6 +5,7 @@ import {
   blockLabel,
   dist,
   paceIn,
+  runLabel,
   runTime,
   target,
   clock,
@@ -162,5 +163,18 @@ describe("units and time", () => {
     expect(target(run, { units: "mi", measure: "distance" })).toEqual({ value: "6.2", unit: "mi", backup: "65 min" });
     const trial = { date: "2026-12-30", kind: "run", type: "race", distance_m: 8000 } as const;
     expect(target(trial)).toEqual({ value: "8.0", unit: "km", backup: undefined });
+  });
+});
+
+describe("workouts from the editor", () => {
+  const repeat = { label: "repeat", reps: 4, steps: [{ label: "hard", duration_s: 180 }, { label: "float", distance_m: 400 }] };
+  it("names a repeat by its first step and spells out the rest", () => {
+    expect(blockLabel(repeat)).toEqual({ name: "Hard", detail: "4 × (hard 3 min, float 0.4 km)" });
+    expect(blockLabel({ ...repeat, label: "hills", recovery_m: 1000 })).toEqual({ name: "Hills", detail: "4 × (hard 3 min, float 0.4 km), 1.0 km recovery" });
+    expect(blockLabel({ label: "warm-up", duration_s: 600, lap_button: true }).detail).toBe("10 min, until you press lap");
+  });
+  it("goes by the run's type when its steps have no name of their own", () => {
+    expect(runLabel({ type: "intervals", blocks: [{ label: "warm-up" }, { label: "repeat", reps: 2, steps: [{ label: "run", duration_s: 60 }] }] })).toBe("Intervals");
+    expect(runLabel({ type: "easy", blocks: [{ label: "run", duration_s: 2400 }] })).toBe("Easy run");
   });
 });
