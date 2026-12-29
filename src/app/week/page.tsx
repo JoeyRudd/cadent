@@ -5,19 +5,19 @@ import { Suspense, type ReactNode } from "react";
 import { addRun, deleteRun, moveRunTo, restoreRun, setLiftDay } from "@/app/week/actions";
 import { AskClaude } from "@/components/AskClaude";
 import { Arrow, Chevron } from "@/components/Chevron";
-import { FOCUS_RING, PLAIN_ICON_BUTTON, ROW_LINK, TEXT_BUTTON } from "@/components/iconButton";
+import { FOCUS_RING, PLAIN_ICON_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
 import { WeekChart } from "@/components/charts/WeekChart";
 import { HeroFigure, HeroWords } from "@/components/Hero";
 import { NoPlan } from "@/components/NoPlan";
-import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
-import { WeekDayRow } from "@/components/WeekDayRow";
+import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { WeekDays } from "@/components/WeekDays";
 import { activitiesBetween } from "@/lib/activities";
 import { planFindings } from "@/lib/changes";
 import { deletedRuns } from "@/lib/editdays";
-import { dist, distance, METRES, paceIn, perUnit, runLabel, runTime, shortDate, targetText, weekProgress, weeksAway, type Prefs } from "@/lib/format";
+import { dist, distance, METRES, paceIn, perUnit, runTime, shortDate, targetText, weekProgress, weeksAway, type Prefs } from "@/lib/format";
 import { LIFT_NAMES, liftKind } from "@/lib/lifts";
 import { canDelete, canMove, currentPlan } from "@/lib/moves";
+import { DEEPER } from "@/lib/navigation";
 import { connectorUrls } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
 import { ADD_TYPES, newRun } from "@/lib/rundays";
@@ -26,11 +26,11 @@ import { addDays, chartWeeks, dayParam, mondayOf, neighbourWeeks, weekBounds, we
 
 export default function WeekPage({ searchParams }: PageProps<"/week">) {
   return (
-    <main className={PAGE}>
+    <Page>
       <Suspense fallback={<PagePlaceholder />}>
         <ShownWeek searchParams={searchParams} />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
@@ -100,10 +100,8 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
             <WeekDays
               key={week.start}
               days={week.days.map((d) => ({
-                date: d.date,
-                today: d.date === today,
-                row: <WeekDayRow day={d} isToday={d.date === today} prefs={user.prefs} />,
-                grip: d.runs.length > 0 && canMove(plan, d.runs[0], d.recorded > 0) ? <Grip date={d.date} /> : undefined,
+                day: d,
+                canMove: d.runs.length > 0 && canMove(plan, d.runs[0], d.recorded > 0),
                 canAdd: d.date >= today && d.runs.length === 0 && d.recorded === 0,
                 canDelete: d.runs.length > 0 && canDelete(plan, d.runs[0], d.recorded > 0),
                 choices: ADD_TYPES.map((type) => {
@@ -114,9 +112,11 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
                     length: { distance_m, duration_s, byTime: user.prefs.measure === "time", units },
                   };
                 }),
-                deleted: deleted.has(d.date) ? runLabel(deleted.get(d.date)!).toLowerCase() : undefined,
+                deleted: deleted.get(d.date),
                 lift: d.lifts[0] && (liftKind(d.lifts[0].name) ?? d.lifts[0].name),
               }))}
+              today={today}
+              prefs={user.prefs}
               names={LIFT_NAMES}
               moveAction={moveRunTo}
               liftAction={setLiftDay}
@@ -144,6 +144,7 @@ function PlanWarnings({ userId, week, today }: { userId: string; week: Week; tod
   return (
     <Link
       href="/check"
+      transitionTypes={DEEPER}
       className={`flex min-h-13 items-center gap-2 rounded-card px-4 text-sm font-medium active:opacity-80 ${FOCUS_RING} ${errors ? "bg-warning-soft text-warning" : "bg-off-plan-soft text-off-plan"}`}
     >
       <span className="flex-1">{findings.length === 1 ? "1 safety note" : `${findings.length} safety notes`} on this week</span>
@@ -209,27 +210,6 @@ function PageLink({ start, label, next }: { start?: string; label: string; next?
   return (
     <Link href={weekHref(start)} aria-label={label} className={PLAIN_ICON_BUTTON}>
       <Arrow next={next} />
-    </Link>
-  );
-}
-
-/** A run's drag handle. Tapped, or with the keyboard, it opens the run's day picker instead. */
-function Grip({ date }: { date: string }) {
-  return (
-    <Link
-      href={`/run/${date}?from=week#edit`}
-      data-drag={date}
-      aria-label={`Move the run on ${shortDate(date)}`}
-      className={`flex w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-card text-quiet active:cursor-grabbing ${ROW_LINK}`}
-    >
-      <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="currentColor">
-        <circle cx="9" cy="6" r="1.6" />
-        <circle cx="15" cy="6" r="1.6" />
-        <circle cx="9" cy="12" r="1.6" />
-        <circle cx="15" cy="12" r="1.6" />
-        <circle cx="9" cy="18" r="1.6" />
-        <circle cx="15" cy="18" r="1.6" />
-      </svg>
     </Link>
   );
 }
