@@ -6,7 +6,7 @@ import { PLAIN_ICON_BUTTON } from "@/components/iconButton";
 
 // Every page's two halves: what matters most straight on the page, and the rest on one sheet that runs
 // into the tab bar. A page is <main className={PAGE}> holding a <Top> and a <Sheet>.
-export const PAGE = "flex min-h-page flex-col";
+export const PAGE = "sheet-behind flex min-h-page flex-col bg-bg";
 
 /** The width both halves share, so the sheet's text lines up with what's above it. `narrow` for a page read in one column. */
 const column = (narrow?: boolean) => `mx-auto w-full max-w-md px-6 ${narrow ? "md:max-w-xl" : "md:max-w-3xl"}`;

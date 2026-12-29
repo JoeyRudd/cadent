@@ -2,6 +2,7 @@
  * Cadent design tokens: "Forest". The single source of every colour,
  * radius and font in the app (see DESIGN.md). Components use the Tailwind names below.
  * Each colour is light-dark(light, dark); `color-scheme` on :root picks which one applies.
+ * Dev, a second dark mode, overrides some of them below.
  */
 @import "tailwindcss";
 
@@ -10,21 +11,21 @@
 }
 
 @theme {
-  --color-bg: light-dark(#f3f5f1, #15332a);
-  --color-surface: light-dark(#ffffff, #0d1512);
-  --color-raised: light-dark(#ffffff, #285044);
-  --color-dialog: light-dark(#ffffff, #1a2821);
-  --color-soft: light-dark(#ebf0ea, #293b32);
-  --color-line: light-dark(#dfe5dc, #2a4237);
-  --color-ink: light-dark(#13201a, #ecf3ee);
-  --color-muted: light-dark(#56625a, #a6b9ae);
-  --color-quiet: light-dark(#7d8b82, #71837a);
-  --color-action: light-dark(#17492f, #f1f7f2);
-  --color-on-action: light-dark(#ffffff, #12291f);
+  --color-bg: light-dark(#f3f5f1, #24272b);
+  --color-surface: light-dark(#ffffff, #101214);
+  --color-raised: light-dark(#ffffff, #3a3f45);
+  --color-dialog: light-dark(#ffffff, #1d2023);
+  --color-soft: light-dark(#ebf0ea, #2a2e32);
+  --color-line: light-dark(#dfe5dc, #2f3438);
+  --color-ink: light-dark(#13201a, #f2f4f5);
+  --color-muted: light-dark(#56625a, #a9b0b6);
+  --color-quiet: light-dark(#7d8b82, #737b82);
+  --color-action: light-dark(#17492f, #f4f6f7);
+  --color-on-action: light-dark(#ffffff, #16181a);
   --color-accent: light-dark(#17693f, #8fd6ae);
   --color-on-accent: light-dark(#ffffff, #12291f);
-  --color-accent-soft: light-dark(#e4eee4, #1b3a2d);
-  --color-accent-ink: light-dark(#17492f, #b5e3c8);
+  --color-accent-soft: light-dark(#e4eee4, #24292c);
+  --color-accent-ink: light-dark(#17492f, #d5dadd);
   --color-on-plan: light-dark(#17693f, #8fd6ae);
   --color-on-plan-soft: light-dark(#e4eee4, #1b3a2d);
   --color-off-plan: light-dark(#7e5a10, #f0c47a);
@@ -43,11 +44,11 @@
 
 /* The street map's colours. Static: src/lib/mapstyle.ts reads them, and Tailwind drops a token no class uses. */
 @theme static {
-  --color-map-land: light-dark(#eef1ea, #16211c);
-  --color-map-park: light-dark(#d3e5d0, #1d3a2c);
-  --color-map-water: light-dark(#bcd9e2, #17353f);
-  --color-map-building: light-dark(#e2e6de, #1e2b25);
-  --color-map-road: light-dark(#ffffff, #34443c);
+  --color-map-land: light-dark(#eef1ea, #1a1d20);
+  --color-map-park: light-dark(#d3e5d0, #1d2c25);
+  --color-map-water: light-dark(#bcd9e2, #1a2d36);
+  --color-map-building: light-dark(#e2e6de, #212528);
+  --color-map-road: light-dark(#ffffff, #363b40);
 }
 
 /* The room the home indicator or notch takes, used by the tab bar and what sits above it. */
@@ -65,6 +66,18 @@
   min-height: calc(100dvh - 5rem - env(safe-area-inset-bottom));
 }
 
+/* The sheet's colour behind the lower half of the screen, so pulling past the end of a page shows more
+ * sheet rather than the page's background. The page's own background covers it until then. */
+@utility sheet-behind {
+  &::before {
+    content: "";
+    position: fixed;
+    inset: 50% 0 -50vh;
+    z-index: -1;
+    background: var(--color-surface);
+  }
+}
+
 @utility bottom-tabbar {
   bottom: calc(5rem + env(safe-area-inset-bottom));
 }
@@ -78,8 +91,31 @@
   color-scheme: light;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+:root[data-theme="dev"] {
   color-scheme: dark;
+}
+
+/* Dev: the first, green dark mode. Only the tokens that differ from Dark's. */
+:root[data-theme="dev"] {
+  --color-bg: #15332a;
+  --color-surface: #0d1512;
+  --color-raised: #285044;
+  --color-dialog: #1a2821;
+  --color-soft: #293b32;
+  --color-line: #2a4237;
+  --color-ink: #ecf3ee;
+  --color-muted: #a6b9ae;
+  --color-quiet: #71837a;
+  --color-action: #f1f7f2;
+  --color-on-action: #12291f;
+  --color-accent-soft: #1b3a2d;
+  --color-accent-ink: #b5e3c8;
+  --color-map-land: #16211c;
+  --color-map-park: #1d3a2c;
+  --color-map-water: #17353f;
+  --color-map-building: #1e2b25;
+  --color-map-road: #34443c;
 }
 
 /* Taps respond at once: no double-tap-zoom wait, and our own pressed states instead of the grey flash.
