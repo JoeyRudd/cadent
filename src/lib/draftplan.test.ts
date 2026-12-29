@@ -99,6 +99,18 @@ describe("mergeDraft", () => {
     expect(mergeDraft(base, draft, draft).clashes).toEqual([]);
   });
 
+  it("doesn't double a run moved in the live plan that the draft moved or changed too", () => {
+    const tempo = (n: number) => run(n, 9000, "tempo");
+    const live = put(put(base, 3), 6, tempo(6));
+    for (const draft of [put(put(base, 3), 4, tempo(4)), put(base, 3, run(3, 7000, "tempo")), put(base, 3)]) {
+      const merged = mergeDraft(base, draft, live);
+      expect(samePlan(merged.plan, draft)).toBe(true);
+      expect(merged.clashes).toContain(day(6));
+    }
+    // Left alone by the draft, the move comes through, and so do changes to other days.
+    expect(samePlan(mergeDraft(base, put(base, 8), live).plan, put(live, 8))).toBe(true);
+  });
+
   it("follows weeks added to and removed from either", () => {
     const longer = plan([...base.weeks.map((w) => w.sessions), [run(15, 8000)]]);
     const shorter = plan([base.weeks[0].sessions]);
@@ -116,6 +128,15 @@ describe("withLocked", () => {
     expect(samePlan(locked, put(base, 5, run(5, 1000)))).toBe(true);
     const later = cleanPlan({ ...base, weeks: [{ ...base.weeks[1], index: 1 }] }) as { plan: Plan };
     expect(samePlan(withLocked(later.plan, base, day(2)), base)).toBe(true);
+  });
+});
+
+describe("withLocked against a plan that doesn't cover the same weeks", () => {
+  const later = (weeks: number) => ({ ...base, weeks: plan([[], [], [run(15, 8000)]]).weeks.slice(-weeks) });
+  it("keeps a plan's own past only when going back to it, and never leaves it without weeks", () => {
+    expect(samePlan(withLocked(base, later(1), day(10), [], true), { ...base, weeks: [...base.weeks] })).toBe(true);
+    expect(withLocked(base, later(1), day(10)).weeks).toHaveLength(1);
+    expect(withLocked(base, later(1), day(14)).weeks).toHaveLength(1);
   });
 });
 

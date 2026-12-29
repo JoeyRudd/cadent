@@ -55,6 +55,8 @@ describe("findPlan", () => {
   it("says when there's no plan, or it's cut off, or it's wrong", () => {
     expect(findPlan("Sure! What days do you run?")).toEqual({ error: expect.stringContaining("no plan") });
     expect(findPlan(answer(planJson).slice(0, 5000))).toEqual({ error: expect.stringContaining("cut off") });
+    // The last answer breaks off: the complete plan before it isn't the one meant.
+    expect(findPlan(`${planFile(EXAMPLE)}\n${answer(planJson).slice(0, 5000)}`)).toEqual({ error: expect.stringContaining("cut off") });
     const wrong = structuredClone(EXAMPLE) as unknown as { weeks: { sessions: { type: string }[] }[] };
     wrong.weeks[0].sessions[0].type = "jog";
     expect(findPlan(JSON.stringify({ schema: "cadent.plan/v1", ...wrong }))).toEqual({ error: expect.stringMatching(/^Week 1, Tue, Jan 5/) });
@@ -119,6 +121,14 @@ describe("importDraft", () => {
     expect(getPlan(USER, file)).toEqual((parsePlan(JSON.stringify(planJson)) as { plan: Plan }).plan);
     expect(applyDraft(USER, draft.version, TODAY, file)).toHaveProperty("plan");
     expect(importDraft("user-b", answer(back), TODAY, false, file)).toHaveProperty("version");
+  });
+
+  it("leaves heart-rate limits out when the AI was told them and took them away", () => {
+    const file = setUp();
+    const back = JSON.parse(aiInstructions(USER, TODAY, { heartRate: true }, file).split("The plan as it is now:\n")[1], (k, v) => (k === "hr_ceiling" ? undefined : v));
+    const draft = importDraft(USER, answer(back), TODAY, false, file) as Draft;
+    expect(draft.diff.days.length).toBeGreaterThan(5);
+    expect(JSON.stringify(draft.plan.weeks.slice(-10))).not.toContain("hr_ceiling");
   });
 
   it("refuses a plan that's all in the past, and passes on what's wrong with one", () => {

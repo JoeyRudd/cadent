@@ -155,7 +155,11 @@ export function replacePlan(userId: string, next: Layers, file = dbPath(), dropD
       db.exec("BEGIN IMMEDIATE");
       try {
         const old = readLayers(db, userId);
-        if (old) db.prepare("INSERT OR REPLACE INTO previous_plans (user_id, json, saved_at) VALUES (?, ?, ?)").run(userId, JSON.stringify(old), now);
+        // The same again, as when an import is sent twice, leaves the one before it to go back to.
+        const parts = (l: Layers) => JSON.stringify([l.plan, l.runDays, l.changes, l.moves, l.liftDays, l.picks]);
+        if (old && parts(old) !== parts(next)) {
+          db.prepare("INSERT OR REPLACE INTO previous_plans (user_id, json, saved_at) VALUES (?, ?, ?)").run(userId, JSON.stringify(old), now);
+        }
         const json = JSON.stringify(next.plan);
         db.prepare("INSERT OR REPLACE INTO plans (user_id, json, updated_at) VALUES (?, ?, ?)").run(userId, json, now);
         db.prepare("INSERT OR REPLACE INTO plan_follows (user_id, follows) VALUES (?, ?)").run(userId, (next.follows ?? json === SHIPPED) ? 1 : 0);

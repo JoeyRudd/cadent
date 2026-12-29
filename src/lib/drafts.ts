@@ -236,7 +236,7 @@ export function goBack(userId: string, today: string, file = dbPath()): { warnin
   const previous = previousLayers(userId, file)?.layers;
   const now = current(userId, today, file);
   if (!previous || !now.live) return { error: "There's no earlier plan to go back to." };
-  const target = withLocked(flat(previous), now.live, today, now.done);
+  const target = withLocked(flat(previous), now.live, today, now.done, true);
   const warnings = findings(userId, now.live, target, today, file);
   settleShoes(userId, today, file);
   const next = compose(previous, target);

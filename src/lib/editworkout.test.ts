@@ -199,11 +199,15 @@ describe("resetRun", () => {
     expect(savedRunDays(USER, file)).toEqual({});
   });
 
-  it("is what resetting the distance does too", () => {
+  it("is not what putting the length back does: the steps stay", () => {
     const file = setUp();
     tryEditRun(USER, TUE, intervals, "one", TODAY, file);
+    tryChange(USER, TUE, 8500, TODAY, TUE, file);
     tryChange(USER, TUE, undefined, TODAY, TUE, file);
-    expect(on(file, TUE)).toEqual(PLAN.weeks[0].sessions[0]);
+    expect(on(file, TUE)).toEqual({ date: TUE, kind: "run", ...intervals, distance_m: 8000, edited: true });
+    tryEditRun(USER, TUE, { type: "tempo", distance_m: 8000 }, "one", TODAY, file);
+    tryChange(USER, TUE, undefined, TODAY, TUE, file);
+    expect(savedChanges(USER, file)).toEqual({});
   });
 });
 

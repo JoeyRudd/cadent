@@ -83,26 +83,29 @@ export function planDiff(before: Plan | undefined, after: Plan): PlanDiff {
 export const isUnchanged = (diff: PlanDiff) => diff.days.length + diff.weeks.length + diff.details.length === 0;
 
 /**
- * The days from today on that are already spoken for: today once there's a run on it, and a day whose run was
- * done early, on another day (autoMoves). A draft can't change them any more than it can the past.
+ * The days from today on that are already spoken for: today once there's a run on it, and a day whose run (today's
+ * included) was done early, on another day (autoMoves). A draft can't change them any more than it can the past.
  */
 export function doneDays(live: Plan, activities: Activity[], today: string): string[] {
   const ran = new Set(activities.filter(isRun).map((a) => a.date));
-  const early = Object.entries(autoMoves(live, activities, today)).flatMap(([from, to]) => (from > today && ran.has(to) ? [from] : []));
-  return [...(ran.has(today) ? [today] : []), ...early].sort();
+  const early = Object.entries(autoMoves(live, activities, today)).flatMap(([from, to]) => (from >= today && ran.has(to) ? [from] : []));
+  return [...new Set([...(ran.has(today) ? [today] : []), ...early])].sort();
 }
 
 /**
  * `draft` with every day before `today`, and each of `done`, as `live` has it. A week that's under way stays even
- * if the draft leaves it out, and a past one the live plan doesn't have goes.
+ * if the draft leaves it out. One the live plan doesn't have loses its past days, unless `keepPast`: going back to
+ * a plan shouldn't cost it the weeks only it had.
  */
-export function withLocked(draft: Plan, live: Plan | undefined, today: string, done: string[] = []): Plan {
+export function withLocked(draft: Plan, live: Plan | undefined, today: string, done: string[] = [], keepPast = false): Plan {
   if (!live) return draft;
   const locked = (day: string) => day < today || done.includes(day);
   const held = new Map(live.weeks.filter((w) => weekDays(w.start).some(locked)).map((w) => [w.start, w]));
   const drafted = new Map(draft.weeks.map((w) => [w.start, w]));
+  const covered = new Set(live.weeks.map((w) => w.start));
   const weeks = [...new Set([...held.keys(), ...drafted.keys()])].sort().flatMap((start): PlanWeek[] => {
     const [was, now] = [held.get(start), drafted.get(start)];
+    if (keepPast && now && !covered.has(start)) return [now];
     if (addDays(start, 6) < today) return was ? [was] : [];
     if (!now) return [was!];
     const sessions = [...(was?.sessions ?? []).filter((s) => locked(s.date)), ...now.sessions.filter((s) => !locked(s.date))];
@@ -110,13 +113,33 @@ export function withLocked(draft: Plan, live: Plan | undefined, today: string, d
   });
   // Weeks from two plans can share a number: carry on from the one before.
   let last = -1;
-  return { ...draft, weeks: weeks.map((week) => ({ ...week, index: (last = week.index > last ? week.index : last + 1) })) };
+  // Nothing left, when the draft is all in the past and the live plan hasn't begun: a plan has to have weeks.
+  return { ...draft, weeks: (weeks.length > 0 ? weeks : live.weeks).map((week) => ({ ...week, index: (last = week.index > last ? week.index : last + 1) })) };
+}
+
+/** The days runs moved between from `before` to `after`, each with every day it's tied to: one that lost a type of run and one that gained it. */
+function movedBetween(before: Map<string, Day>, after: Map<string, Day>): Map<string, string[]> {
+  const types = (days: Map<string, Day>, day: string) => new Set((days.get(day)?.runs ?? []).map((r) => r.type));
+  const moved = [...new Set([...before.keys(), ...after.keys()])].map((day) => {
+    const [was, now] = [types(before, day), types(after, day)];
+    return { day, lost: [...was].filter((t) => !now.has(t)), gained: [...now].filter((t) => !was.has(t)) };
+  });
+  const groups = new Map<string, string[]>();
+  for (const from of moved) {
+    for (const to of moved) {
+      if (!from.lost.some((t) => to.gained.includes(t))) continue;
+      const group = [...new Set([from.day, to.day, ...(groups.get(from.day) ?? []), ...(groups.get(to.day) ?? [])])];
+      for (const day of group) groups.set(day, group);
+    }
+  }
+  return groups;
 }
 
 /**
  * `draft`, started from `base`, brought up to date with `live`, the plan as it now is: whatever the draft left
  * alone follows the live plan, and whatever it changed stays. `clashes` are the days changed in both, differently,
- * where the draft's version is the one kept.
+ * where the draft's version is the one kept. The days a run moved between in the live plan go together, so a run the
+ * draft changed isn't also taken from where the live plan put it.
  */
 export function mergeDraft(base: Plan, draft: Plan, live: Plan): { plan: Plan; clashes: string[] } {
   const clashes = new Set<string>();
@@ -129,13 +152,22 @@ export function mergeDraft(base: Plan, draft: Plan, live: Plan): { plan: Plan; c
   const [was, mine, theirs] = [weeksOf(base), weeksOf(draft), weeksOf(live)];
   const [wasDays, myDays, theirDays] = [daysOf(base), daysOf(draft), daysOf(live)];
 
+  const linked = movedBetween(wasDays, theirDays);
+  const touched = (day: string) => !same(wasDays.get(day)?.runs, myDays.get(day)?.runs);
+  const pickRuns = (day: string): Run[] => {
+    const [w, m, t] = [wasDays, myDays, theirDays].map((days) => days.get(day)?.runs ?? []);
+    if (!(linked.get(day) ?? []).some(touched)) return pick(w, m, t, day);
+    if (!same(m, t)) clashes.add(day);
+    return m;
+  };
+
   const weeks = [...new Set([...mine.keys(), ...theirs.keys()])].sort().flatMap((start): PlanWeek[] => {
     const [b, m, t] = [was.get(start), mine.get(start), theirs.get(start)];
     // Added to the live plan since, or taken out of the draft.
     if (!m) return b ? [] : [t!];
     if (!t) return b && same({ ...b, index: 0 }, { ...m, index: 0 }) ? [] : [m];
     const sessions = weekDays(start).flatMap((day): Session[] => [
-      ...pick(wasDays.get(day)?.runs, myDays.get(day)!.runs, theirDays.get(day)!.runs, day),
+      ...pickRuns(day),
       ...pick(wasDays.get(day)?.lifts, myDays.get(day)!.lifts, theirDays.get(day)!.lifts, day),
     ]);
     return [{ ...m, cutback: pick(b?.cutback, m.cutback, t.cutback), sessions }];

@@ -10,9 +10,8 @@ import { savedLiftDays, withLifts } from "./lifts";
 import { currentPlan } from "./moves";
 import { runOn, type Plan, type Run } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
-import { resetRunDay, savedRunDays, withRunDays } from "./rundays";
+import { savedRunDays, withRunDays } from "./rundays";
 import { TABLES } from "./scope";
-import { settleShoes } from "./shoes";
 import { countedFrom, lastSynced } from "./sync";
 import { isRun, statusOf } from "./week";
 
@@ -47,6 +46,7 @@ export function withChanges(plan: Plan, changes: Changes): Plan {
 function changed(run: Run, distance_m: number): Run {
   const planned = run.planned_distance_m ?? run.distance_m;
   const result: Run = { ...run, distance_m, planned_distance_m: planned };
+  if (planned === distance_m) delete result.planned_distance_m;
   if (run.duration_s !== undefined) result.duration_s = Math.round((run.duration_s * distance_m) / run.distance_m);
   return result;
 }
@@ -165,7 +165,7 @@ export function checkRun(
 
 /**
  * Sets the run planned on `planned` (now on `day`) to `distance_m` if checkChange allows it, or with no distance
- * puts it back to the plan's, any edit to its steps included. A run already done can be shortened freely, but be no longer than was run or planned:
+ * puts it back to the plan's. A run already done can be shortened freely, but be no longer than was run or planned:
  * the rules may still count it as planned, so a longer one would raise the limit on the long runs to come.
  */
 export function tryChange(
@@ -177,9 +177,10 @@ export function tryChange(
   file = dbPath(),
 ): ChangeResult {
   if (distance_m === undefined) {
-    // An edit can have changed the run's type, which its shoes go by: write down the finished ones' first.
-    if (savedRunDays(userId, file)[planned]?.edited) settleShoes(userId, today, file);
-    resetRunDay(userId, planned, file);
+    // Steps the runner edited stay (resetRun in editworkout.ts puts those back), at the plan's own distance.
+    const edited = savedRunDays(userId, file)[planned];
+    const own = edited?.edited ? ownDistance(getPlan(userId, file), planned) : undefined;
+    saveChange(userId, planned, own === edited?.distance_m ? undefined : own, file);
     return { warnings: [] };
   }
   const current = changedPlan(userId, today, file);
@@ -188,6 +189,8 @@ export function tryChange(
   if (!("error" in result)) saveChange(userId, planned, distance_m, file);
   return result;
 }
+
+const ownDistance = (written: Plan | undefined, day: string) => written && runOn(written, day)?.distance_m;
 
 /** Every change the user saved. A missing file or table means nothing has changed. */
 export function savedChanges(userId: string, file = dbPath()): Changes {

@@ -124,11 +124,11 @@ export const MAX_PASTE_CHARS = 2 * MAX_PLAN_CHARS;
 /** How many times an unclosed "{" is skipped over before giving up on the text. */
 const MAX_UNCLOSED = 20;
 
-/** Every {...} in the text that isn't inside another, in order. */
-function objectsIn(source: string): string[] {
-  const found: string[] = [];
-  let unclosed = 0;
-  for (let start = source.indexOf("{"); start >= 0 && unclosed < MAX_UNCLOSED; ) {
+/** Every {...} in the text that isn't inside another, in order, and where each "{" that's never closed is. */
+function objectsIn(source: string): { found: { text: string; end: number }[]; open: number[] } {
+  const found: { text: string; end: number }[] = [];
+  const open: number[] = [];
+  for (let start = source.indexOf("{"); start >= 0 && open.length < MAX_UNCLOSED; ) {
     let depth = 0;
     let quoted = false;
     let end = -1;
@@ -144,11 +144,11 @@ function objectsIn(source: string): string[] {
         break;
       }
     }
-    if (end > 0) found.push(source.slice(start, end));
-    else unclosed++;
+    if (end > 0) found.push({ text: source.slice(start, end), end });
+    else open.push(start);
     start = source.indexOf("{", end > 0 ? end : start + 1);
   }
-  return found;
+  return { found, open };
 }
 
 /** Parses JSON as a chat app may have mangled it: curly quotes, odd spaces and trailing commas. Undefined if it still isn't JSON. */
@@ -169,25 +169,33 @@ const CUT_OFF = "The plan in that text is cut off or has a typo. Ask the AI to s
 /** The plan in a chat answer, whatever is written around it. With several, as in a whole conversation, the last one. */
 export function findPlan(source: string): { plan: Plan } | { error: string; errors?: string[] } {
   if (source.length > MAX_PASTE_CHARS) return { error: "That text is too long. Paste only the AI's last answer." };
-  const plans = objectsIn(source).filter((text) => /weeks/.test(text));
-  const last = plans.at(-1);
+  const { found, open } = objectsIn(source);
+  const plan = found.findLast(({ text }) => /weeks/.test(text));
+  // A later answer that breaks off: the plan before it isn't the one they meant.
+  const cut = plan && open.find((start) => start >= plan.end);
+  if (cut !== undefined && /weeks|cadent\.plan/.test(source.slice(cut))) return { error: CUT_OFF };
+  const last = plan?.text;
   if (last === undefined) return { error: /cadent\.plan|["\u201c]weeks["\u201d]/.test(source) ? CUT_OFF : NOTHING_THERE };
   if (last.length > MAX_PLAN_CHARS) return { error: "That plan is too big." };
   const raw = looseJson(last);
   return raw === undefined ? { error: CUT_OFF } : readPlan(raw);
 }
 
-/** `plan` with the heart-rate zones and limits the instructions left out put back from the live plan, on the workouts that are otherwise the same. */
+/**
+ * `plan` with the heart-rate zones and limits the instructions left out put back from the live plan, on the workouts
+ * that are otherwise the same. One with zones or limits of its own was written knowing them, so it's left alone.
+ */
 function withHeartRate(plan: Plan, live: Plan): Plan {
+  if (Object.keys(plan.zones).length > 0 || JSON.stringify(plan).includes('"hr_ceiling"')) return plan;
   const contents = (run: Run) => withoutHr({ ...run, date: undefined });
   const known = new Map(allSessions(live).flatMap((s) => (s.kind === "run" ? [[contents(s), s] as const] : [])));
   return {
     ...plan,
-    zones: Object.keys(plan.zones).length > 0 ? plan.zones : live.zones,
+    zones: live.zones,
     weeks: plan.weeks.map((week) => ({
       ...week,
       sessions: week.sessions.map((s) => {
-        const same = s.kind === "run" && !JSON.stringify(s).includes('"hr_ceiling"') ? known.get(contents(s)) : undefined;
+        const same = s.kind === "run" ? known.get(contents(s)) : undefined;
         return same ? { ...same, date: s.date } : s;
       }),
     })),

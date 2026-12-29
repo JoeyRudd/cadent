@@ -2,15 +2,15 @@
 // layer (rundays.ts) and checked like a changed distance (changes.ts). Server-only.
 
 import { activitiesBetween, dbPath } from "./activities";
-import { changedPlan, checkRun, lengthError, tryChange } from "./changes";
+import { changedPlan, checkRun, lengthError } from "./changes";
 import { newFindings } from "./check";
 import { shortDayLabel } from "./format";
 import { currentPlan, savedPlan, savedWarnings } from "./moves";
 import { allSessions, isDay, runOn, type Block, type Plan, type Run } from "./plan";
 import { parseWorkout, type Workout } from "./planfile";
 import { NO_PLAN } from "./plans";
-import { saveEdits, withRunDays } from "./rundays";
-import { usualPace } from "./shoes";
+import { resetRunDay, saveEdits, withRunDays } from "./rundays";
+import { settleShoes, usualPace } from "./shoes";
 import { noLength, pacesFor, sizeBlocks, totalled, unsizedStep, type Paces } from "./steps";
 import { isRun } from "./week";
 
@@ -115,7 +115,9 @@ export function resetRun(userId: string, day: string, today: string, file = dbPa
   const run = isDay(day) ? runOn(shown, day) : undefined;
   if (!run) return { error: "There's no run on that day to reset." };
   if (run.added) return { error: "You added that run, so the plan has no version of it." };
-  tryChange(userId, planned(run), undefined, today, day, file);
+  // While the edit still says what type each finished run was, which its shoes go by.
+  settleShoes(userId, today, file);
+  resetRunDay(userId, planned(run), file);
   const rules = changedPlan(userId, today, file);
   const notes = rules ? newFindings(undefined, rules.plan, rules.history, today, rules.from).filter((f) => f.day === planned(run)) : [];
   return { warnings: [...new Set([...notes.map((f) => f.message), ...savedWarnings(userId, day, file)])] };

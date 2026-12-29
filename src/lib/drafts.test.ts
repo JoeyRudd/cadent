@@ -155,6 +155,12 @@ describe("what a draft can't do", () => {
     expect(ok(saveDraft(USER, draft.version, tried, TODAY, file)).diff.days).toEqual([]);
   });
 
+  it("change today's run once it was done the day before", () => {
+    const file = setUp(TUE);
+    // Wednesday's tempo was run on Tuesday, and now it's Wednesday.
+    expect(ok(startDraft(USER, WED, file)).locked).toEqual([WED]);
+  });
+
   it("go live with a new safety-rule error", () => {
     const file = setUp();
     const draft = drafted(file, SAT, run(SAT, 20000, "long"));
@@ -248,6 +254,26 @@ describe("goBack", () => {
     expect([savedMoves(USER, file), savedRunDays(USER, file)]).toEqual([{ [WED]: THU }, edits]);
     goBack(USER, TODAY, file);
     expect(currentPlan(USER, TODAY, file)).toEqual(after);
+  });
+
+  it("brings back all of a plan replaced by one that starts later, its past weeks included", () => {
+    for (const today of [THU, "2026-11-16"]) {
+      const file = setUp();
+      const later = { ...PLAN, name: "Wrong file", weeks: [{ index: 1, start: "2026-11-23", cutback: false, sessions: [] }] };
+      savePlan(USER, later, file);
+      // Sent twice: the first plan is still the one to go back to.
+      savePlan(USER, later, file);
+      expect(goBack(USER, today, file)).toHaveProperty("warnings");
+      expect(getPlan(USER, file)?.weeks.slice(0, 2)).toEqual(PLAN.weeks);
+      expect(getPlan(USER, file)?.name).toBe("Mine");
+    }
+  });
+
+  it("can load a draft whose weeks are all over", () => {
+    const file = setUp();
+    drafted(file, WED);
+    savePlan(USER, { ...PLAN, weeks: [{ index: 1, start: "2026-11-23", cutback: false, sessions: [] }] }, file);
+    expect(ok(getDraft(USER, "2026-11-16", file)).plan.weeks).toHaveLength(1);
   });
 
   it("leaves days that have gone by since", () => {
