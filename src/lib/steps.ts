@@ -98,6 +98,11 @@ export function unsizedStep(blocks: Block[]): Block | undefined {
   return blocks.flatMap((b) => b.steps ?? [b]).find(unsized);
 }
 
+/** Why a workout with `step` in it can't be saved. */
+export function noLength(step: Block): string {
+  return `Give "${step.label}" a time or a distance.`;
+}
+
 const USUAL_S: Partial<Record<StepKind, number>> = { drills: 300, strides: 20, recovery: 60, rest: 60 };
 const LEAST_S = 300;
 

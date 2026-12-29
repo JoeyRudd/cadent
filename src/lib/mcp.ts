@@ -71,7 +71,7 @@ const TOOLS: Tool[] = [
     name: "get_week",
     description:
       "One plan week, Monday to Sunday: each day's planned runs (type, distance, pace, zone, workout blocks) and lifts " +
-      "next to what Garmin recorded, the day's status, and any safety-rule findings. A moved run carries planned_date, and lined_up when Cadent placed it from what Garmin recorded; one the runner added carries added.",
+      "next to what Garmin recorded, the day's status, and any safety-rule findings. A moved run carries planned_date, and lined_up when Cadent placed it from what Garmin recorded; one the runner added carries added, and one whose steps they edited carries edited.",
     inputSchema: { type: "object", properties: { date: day("Any day in the week. Defaults to today.") } },
     annotations: read,
     call: (args, today, userId) => {
@@ -207,8 +207,8 @@ const TOOLS: Tool[] = [
     description:
       "Replaces the whole plan with a cadent.plan/v1 file, for when the runner's plan changed elsewhere (a coach, a plan doc). " +
       "Top level: schema, name, race {date, distance_m, goal_time_s}, zones, weeks; weeks start on Mondays, each session a run (type, distance_m, optional " +
-      "duration_s for runs that go by time, zone, pace_s_per_km, extras, blocks) or a lift (name, after_run). Clears moved, " +
-      "added and deleted runs and changed distances. Refused when the file is malformed or adds a safety-rule error from today on. " +
+      "duration_s for runs that go by time, zone, pace_s_per_km, extras, blocks) or a lift (name, after_run). A block is a step (label, distance_m or duration_s, " +
+      "optional reps with recovery_s or recovery_m between them, lap_button) or a repeat (reps, steps). Clears moved, added, edited and deleted runs and changed distances. Refused when the file is malformed or adds a safety-rule error from today on. " +
       "Confirm with the runner before calling it.",
     inputSchema: {
       type: "object",

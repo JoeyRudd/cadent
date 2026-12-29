@@ -1,6 +1,7 @@
-// Runs added to the plan, or deleted from it, on the Week page or a run's page. plan.json stays as written:
-// this is the first layer over it, so an added run can then be changed and moved like any other (changes.ts,
-// moves.ts), whose rows are keyed by the same planned date. Server-only for the database parts.
+// Runs added to the plan, deleted from it, or edited step by step (editworkout.ts). plan.json stays as
+// written: this is the first layer over it, so an added or edited run can then be changed and moved like any
+// other (changes.ts, moves.ts), whose rows are keyed by the same planned date. A run here is either `added`
+// (the plan has none like it) or `edited` (the plan's own, changed). Server-only for the database parts.
 
 import { dbPath, readTable, writeTable } from "./activities";
 import type { Plan, Run, RunType } from "./plan";
@@ -11,23 +12,30 @@ import { addDays } from "./week";
 export const ADD_TYPES = ["easy", "long", "tempo", "recovery"] as const satisfies readonly RunType[];
 export type AddType = (typeof ADD_TYPES)[number];
 
-/** Planned date → the run added there, or null for the plan's own run deleted. */
+/** Planned date → the run added there, the plan's own as edited, or null for the plan's own deleted. */
 export type RunDays = Record<string, Run | null>;
 
-/** The plan with each day's run replaced by the added one, or by none. Apply before withChanges and withMoves. A day outside the plan is ignored. */
+/**
+ * The plan with each day's run replaced by the added or edited one, or by none. An edited run keeps the plan's
+ * distance as its `planned_distance_m`, and is ignored where the plan has no run to edit. Apply before
+ * withChanges and withMoves. A day outside the plan is ignored.
+ */
 export function withRunDays(plan: Plan, days: RunDays): Plan {
   if (Object.keys(days).length === 0) return plan;
   return {
     ...plan,
     weeks: plan.weeks.map((week) => {
       const end = addDays(week.start, 6);
-      const added = Object.entries(days).flatMap(([date, run]) => (run && week.start <= date && date <= end ? [run] : []));
-      return {
-        ...week,
-        sessions: [...added, ...week.sessions.filter((s) => s.kind !== "run" || days[s.date] === undefined)].sort((a, b) =>
-          a.date.localeCompare(b.date),
-        ),
-      };
+      const added = Object.entries(days).flatMap(([date, run]) => (run && !run.edited && week.start <= date && date <= end ? [run] : []));
+      const own = week.sessions.flatMap((s) => {
+        const day = s.kind === "run" ? days[s.date] : undefined;
+        if (s.kind !== "run" || day === undefined) return [s];
+        if (!day?.edited) return [];
+        // A second run that day isn't the one edited.
+        if (s !== week.sessions.find((x) => x.kind === "run" && x.date === s.date)) return [s];
+        return [{ ...day, ...(day.distance_m !== s.distance_m && { planned_distance_m: s.planned_distance_m ?? s.distance_m }) }];
+      });
+      return { ...week, sessions: [...added, ...own].sort((a, b) => a.date.localeCompare(b.date)) };
     }),
   };
 }
@@ -54,7 +62,7 @@ export function newRun(plan: Plan, type: AddType, date: string, distance_m?: num
   };
 }
 
-/** Every day the user added a run to or deleted one from. A missing file or table means none. */
+/** Every day the user added a run to, edited one on or deleted one from. A missing file or table means none. */
 export function savedRunDays(userId: string, file = dbPath()): RunDays {
   return readTable(
     "run_days",
@@ -94,6 +102,51 @@ export function saveRunDay(
         for (const [from, to] of moves) {
           db.prepare("INSERT OR REPLACE INTO moves (user_id, from_date, to_date, saved_at) VALUES (?, ?, ?, ?)").run(userId, from, to, now);
         }
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    file,
+  );
+}
+
+/**
+ * Saves edited runs, each by its planned date, all or nothing. The day a run was moved to and its picked shoes
+ * stay with it; a distance changed on its own goes, as the edit has its own.
+ */
+export function saveEdits(userId: string, runs: Run[], file = dbPath()): void {
+  writeTable(
+    [TABLES.run_days, TABLES.changes].join(";\n"),
+    (db) => {
+      const now = new Date().toISOString();
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const run of runs) {
+          db.prepare("DELETE FROM changes WHERE user_id = ? AND planned_date = ?").run(userId, run.date);
+          db.prepare("INSERT OR REPLACE INTO run_days (user_id, date, run, saved_at) VALUES (?, ?, ?, ?)").run(userId, run.date, JSON.stringify(run), now);
+        }
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    file,
+  );
+}
+
+/** Puts the run planned on `date` back to the plan's: its edit and its changed distance go, its move and shoes stay. An added run only loses the changed distance. */
+export function resetRunDay(userId: string, date: string, file = dbPath()): void {
+  const edited = savedRunDays(userId, file)[date]?.edited;
+  writeTable(
+    [TABLES.run_days, TABLES.changes].join(";\n"),
+    (db) => {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare("DELETE FROM changes WHERE user_id = ? AND planned_date = ?").run(userId, date);
+        if (edited) db.prepare("DELETE FROM run_days WHERE user_id = ? AND date = ?").run(userId, date);
         db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");

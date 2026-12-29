@@ -4,7 +4,7 @@
 
 import { activitiesBetween, dbPath, readTable, writeTable } from "./activities";
 import { checkPlan, historyRange } from "./check";
-import { runOn, shippedPlan, type Plan } from "./plan";
+import { runOn, shippedPlan, type Plan, type Run } from "./plan";
 import { parsePlan, type PlanResult } from "./planfile";
 import { TABLES } from "./scope";
 import { countedFrom, lastSynced } from "./sync";
@@ -42,7 +42,7 @@ export function getPlan(userId: string, file = dbPath()): Plan | undefined {
 /**
  * Updates a plan that follows the shipped one to the shipped plan now. Moved runs and lift days stay:
  * they're the runner's own and keyed by day. A distance Claude changed stays only where the run on that
- * day is the same in both plans, since it was checked against the old one. So does a run added or deleted:
+ * day is the same in both plans, since it was checked against the old one. So does a run added, edited or deleted:
  * where the plan itself changed that day, the plan wins.
  */
 function followShipped(userId: string, old: Plan, file: string): void {
@@ -62,8 +62,8 @@ function followShipped(userId: string, old: Plan, file: string): void {
         const edited = db.prepare("SELECT date, run FROM run_days WHERE user_id = ?").all(userId) as { date: string; run: string | null }[];
         for (const { date, run } of edited.filter((d) => !same(d.date))) {
           db.prepare("DELETE FROM run_days WHERE user_id = ? AND date = ?").run(userId, date);
-          // An added run's move was its own: the plan's new run stays where the plan puts it.
-          if (run !== null) db.prepare("DELETE FROM moves WHERE user_id = ? AND from_date = ?").run(userId, date);
+          // An added run's move was its own: the plan's new run stays where the plan puts it. An edited run's was the plan's run's.
+          if (run !== null && !(JSON.parse(run) as Run).edited) db.prepare("DELETE FROM moves WHERE user_id = ? AND from_date = ?").run(userId, date);
         }
         db.exec("COMMIT");
       } catch (error) {
