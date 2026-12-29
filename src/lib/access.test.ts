@@ -86,6 +86,7 @@ describe("accessEmail", () => {
     ["signed by another key", () => note({}, { key: stranger })],
     ["signed by an unknown key", () => note({}, { kid: "unknown", key: stranger })],
     ["a service token's", () => note({ email: undefined, common_name: "x.access" })],
+    ["for an email that lowercases into another", () => note({ email: "\u212aim@example.test" })],
     ["a team session, not an app's", () => note({ type: "org" })],
     ["unsigned (alg none)", () => `${encode({ alg: "none", kid: "current" })}.${encode(claims())}.`],
     ["alg none with a real signature", () => note({}, { header: { alg: "none" } })],
@@ -223,6 +224,15 @@ describe("the signed-in account", () => {
     expect(await user(request("a.b.c", { cookie }))).toBeUndefined();
     // Off Cloudflare the same cookie works as ever.
     expect((await user(new Headers({ cookie })))?.id).toBe(id);
+  });
+
+  it("can't be claimed ahead of its owner by an open sign-up", async () => {
+    await withPassword("owner@example.test");
+    vi.stubEnv("CADENT_SIGNUP", "open");
+    const { SIGNUP_CLOSED, auth, canSignUp } = await import("./auth");
+    expect(await canSignUp()).toBe(false);
+    const body = { name: "Not them", email: "friend@example.test", password };
+    await expect((await auth()).api.signUpEmail({ body })).rejects.toThrow(SIGNUP_CLOSED);
   });
 
   it("goes by the Cadent session alone when Access isn't configured", async () => {

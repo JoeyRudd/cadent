@@ -18,12 +18,17 @@ function config(): Config {
   return team && audience && /^[a-z0-9-]+\.cloudflareaccess\.com$/.test(team) ? { team, audience } : "invalid";
 }
 
+/** Whether Access is set up at all, even wrongly. */
+export function accessOn(): boolean {
+  return config() !== undefined;
+}
+
 /**
  * Whether Access decides who this request is from: it's configured, and the request came through Cloudflare,
  * which marks every request it passes on (`cf-ray` and others) whatever the visitor sent.
  */
 export function throughAccess(headers: Headers): boolean {
-  return config() !== undefined && [...headers.keys()].some((name) => name.startsWith("cf-") || name === "cdn-loop");
+  return accessOn() && [...headers.keys()].some((name) => name.startsWith("cf-") || name === "cdn-loop");
 }
 
 /** The email Access verified for this request, or undefined if its note is missing or fails any check. */
@@ -71,7 +76,9 @@ async function verifiedEmail(note: string | null, { team, audience }: { team: st
   if (typeof claims.exp !== "number" || claims.exp <= now) throw new Error("expired");
   if (claims.nbf !== undefined && !(typeof claims.nbf === "number" && claims.nbf <= now + CLOCK_SKEW_S)) throw new Error("not valid yet");
   // A person signed in to this app: a service token has no email.
-  if (claims.type !== "app" || typeof claims.email !== "string" || !claims.email.includes("@")) throw new Error("not a person");
+  if (claims.type !== "app" || typeof claims.email !== "string") throw new Error("not a person");
+  // Plain letters only: lowercasing others can turn one address into another (the Kelvin sign becomes a k).
+  if (!/^[!-~]+@[!-~]+$/.test(claims.email)) throw new Error("unusable email");
   return claims.email;
 }
 

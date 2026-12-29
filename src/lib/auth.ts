@@ -10,6 +10,7 @@ import { APIError } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { nextCookies } from "better-auth/next-js";
 
+import { accessOn } from "./access";
 import { dbPath } from "./activities";
 import { DEFAULT_PREFS } from "./format";
 import { DEFAULT_TIME_ZONE, isTimeZone } from "./plan";
@@ -19,9 +20,13 @@ export const SIGNUP_CLOSED = "Sign-ups are closed on this Cadent. Ask whoever ru
 
 export const BAD_TIME_ZONE = "That isn't a time zone Cadent knows, like America/Toronto.";
 
-/** Whether anyone may create an account: `open` (CADENT_SIGNUP=open) or only while there's none yet. */
+/**
+ * Whether anyone may create an account with a password: `open` (CADENT_SIGNUP=open) or only while there's none
+ * yet. Never open with Cloudflare Access on: nothing checks the email typed here, so someone could make an
+ * account with a friend's, and still hold its password when the friend arrives through Access.
+ */
 export function signupAllowed(users: number, setting = process.env.CADENT_SIGNUP): boolean {
-  return setting === "open" || users === 0;
+  return (setting === "open" && !accessOn()) || users === 0;
 }
 
 function userCount(db: DatabaseSync): number {
