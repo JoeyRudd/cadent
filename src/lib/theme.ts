@@ -1,12 +1,15 @@
-// Light or dark: follow the device ("system"), or a choice saved in this browser from Settings.
+// Light, dark or dev (the green dark mode): follow the device ("system"), or a choice saved in this browser from Settings.
 // The choice lives on <html data-theme>, which globals.css turns into `color-scheme`.
 
-export type Theme = "system" | "light" | "dark";
+export type Theme = "system" | "light" | "dark" | "dev";
 
 const KEY = "cadent.theme";
 
-/** The browser bar colour: the `bg` token's light and dark values (globals.css). */
-export const BAR_COLORS = { light: "#f3f5f1", dark: "#15332a" } as const;
+/** The browser bar colour: the `bg` token's value in each theme (globals.css). */
+export const BAR_COLORS = { light: "#f3f5f1", dark: "#24272b", dev: "#15332a" } as const;
+
+/** A saved or applied choice, or System when there is none. */
+const toTheme = (value: string | null | undefined): Theme => (value === "light" || value === "dark" || value === "dev" ? value : "system");
 
 /** The home screen icon: the `action` and `on-action` tokens' light values. Drawn as an image, which can't read CSS tokens; src/app/icon.svg repeats them. */
 export const ICON_COLORS = { background: "#17492f", mark: "#ffffff" } as const;
@@ -16,7 +19,7 @@ export const ICON_COLORS = { background: "#17492f", mark: "#ffffff" } as const;
 const BAR_ID = "cadent-bar";
 
 /** Runs in <head> before the first paint so a saved choice never flashes the other theme. */
-export const APPLY_SAVED_THEME = `try{var t=localStorage.getItem("${KEY}");if(t==="light"||t==="dark"){document.documentElement.dataset.theme=t;var m=document.createElement("meta");m.name="theme-color";m.id="${BAR_ID}";m.content=${JSON.stringify(BAR_COLORS)}[t];document.head.prepend(m)}}catch(e){}`;
+export const APPLY_SAVED_THEME = `try{var t=localStorage.getItem("${KEY}");if(t==="light"||t==="dark"||t==="dev"){document.documentElement.dataset.theme=t;var m=document.createElement("meta");m.name="theme-color";m.id="${BAR_ID}";m.content=${JSON.stringify(BAR_COLORS)}[t];document.head.prepend(m)}}catch(e){}`;
 
 const listeners = new Set<() => void>();
 
@@ -24,7 +27,7 @@ export function subscribeTheme(listener: () => void): () => void {
   // Another tab changed the choice: follow it here too.
   const onStorage = (event: StorageEvent) => {
     if (event.key !== KEY) return;
-    applyTheme(event.newValue === "light" || event.newValue === "dark" ? event.newValue : "system");
+    applyTheme(toTheme(event.newValue));
     listener();
   };
   listeners.add(listener);
@@ -36,8 +39,7 @@ export function subscribeTheme(listener: () => void): () => void {
 }
 
 export function currentTheme(): Theme {
-  const theme = document.documentElement.dataset.theme;
-  return theme === "light" || theme === "dark" ? theme : "system";
+  return toTheme(document.documentElement.dataset.theme);
 }
 
 /** Sets data-theme and the browser bar colour for `theme`, without saving it. */

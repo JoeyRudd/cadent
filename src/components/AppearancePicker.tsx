@@ -9,9 +9,10 @@ const OPTIONS: { value: Theme; label: string }[] = [
   { value: "system", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
+  { value: "dev", label: "Dev" },
 ];
 
-// System, Light or Dark as a settings row. Client-side only to read and save the choice.
+// System, Light, Dark or Dev (the green dark mode) as a settings row. Client-side only to read and save the choice.
 export function AppearancePicker() {
   // The server can't see the saved choice, so it renders System and the browser corrects it.
   const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => "system" as const);
