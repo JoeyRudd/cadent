@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 
 import { saveRunShoe } from "@/app/shoes/actions";
+import type { SheetHandle } from "@/components/BottomSheet";
 import { Chevron } from "@/components/Chevron";
 import { ROW_LINK } from "@/components/iconButton";
 import { SETTINGS_ROW, SettingsGroup } from "@/components/SettingsGroup";
@@ -25,7 +26,7 @@ type Props = {
 
 /** The pair a run is in, before or after it's run: tapping it picks another for this run alone. */
 export function RunShoes({ date, shoes, worn, picked, runs, units }: Props) {
-  const sheet = useRef<HTMLDialogElement>(null);
+  const sheet = useRef<SheetHandle>(null);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   const shoe = shoes.find((s) => s.id === worn);
