@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
@@ -12,6 +13,7 @@ import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { PlanImport } from "@/components/PlanImport";
 import { type Option, SavedSelectRow } from "@/components/SelectRow";
 import { SETTINGS_ROW, SettingsGroup } from "@/components/SettingsGroup";
+import { accessLogout, throughAccess } from "@/lib/access";
 import { planFindings } from "@/lib/changes";
 import { dayLabel } from "@/lib/format";
 import { garminAccount } from "@/lib/garmin";
@@ -60,18 +62,31 @@ async function Settings() {
               <p className="font-medium">{user.name}</p>
               <p className="text-sm text-muted">{user.email}</p>
             </div>
-            <form action={signOut}>
-              <button
-                type="submit"
-                className={`h-11 cursor-pointer rounded-full bg-soft px-5 text-sm font-semibold whitespace-nowrap active:opacity-80 ${FOCUS_RING}`}
-              >
-                Sign out
-              </button>
-            </form>
+            <SignOut />
           </div>
         </section>
       </Sheet>
     </>
+  );
+}
+
+/** Through Cloudflare Access it's Access that has to sign them out, or it would let them straight back in. */
+async function SignOut() {
+  const requestHeaders = await headers();
+  const style = `flex h-11 cursor-pointer items-center rounded-full bg-soft px-5 text-sm font-semibold whitespace-nowrap active:opacity-80 ${FOCUS_RING}`;
+  if (throughAccess(requestHeaders)) {
+    return (
+      <a href={accessLogout(requestHeaders)} className={style}>
+        Sign out
+      </a>
+    );
+  }
+  return (
+    <form action={signOut}>
+      <button type="submit" className={style}>
+        Sign out
+      </button>
+    </form>
   );
 }
 

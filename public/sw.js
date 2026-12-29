@@ -21,5 +21,7 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.mode !== "navigate") return;
+  // Cloudflare Access's own sign-in and sign-out steps are the browser's to follow.
+  if (new URL(event.request.url).pathname.startsWith("/cdn-cgi/")) return;
   event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE)));
 });

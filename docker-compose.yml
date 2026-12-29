@@ -15,6 +15,9 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env (openssl rand -base64 32)}
       BETTER_AUTH_URL: ${BETTER_AUTH_URL:-}
       CADENT_SIGNUP: ${CADENT_SIGNUP:-}
+      # Signing in through Cloudflare Access (.env.example): off while both are empty.
+      CADENT_ACCESS_TEAM_DOMAIN: ${CADENT_ACCESS_TEAM_DOMAIN:-}
+      CADENT_ACCESS_AUD: ${CADENT_ACCESS_AUD:-}
       # The Claude connector (docs/home-server.md): off while either is empty.
       CADENT_URL: ${CADENT_URL:-}
       CADENT_PUBLIC_URL: ${CADENT_PUBLIC_URL:-}

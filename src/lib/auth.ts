@@ -49,7 +49,8 @@ async function create() {
       user: {
         create: {
           before: async (user) => {
-            if (!signupAllowed(userCount(db))) throw new APIError("FORBIDDEN", { message: SIGNUP_CLOSED });
+            // A verified email comes only from Cloudflare Access (accountFor), whose allowlist already let them in.
+            if (!user.emailVerified && !signupAllowed(userCount(db))) throw new APIError("FORBIDDEN", { message: SIGNUP_CLOSED });
             if (user.timeZone !== undefined && !(typeof user.timeZone === "string" && isTimeZone(user.timeZone))) {
               throw new APIError("BAD_REQUEST", { message: BAD_TIME_ZONE });
             }
@@ -81,6 +82,32 @@ function instance(): Promise<Instance> {
 
 export async function auth() {
   return (await instance()).auth;
+}
+
+/** The columns of Better Auth's `user` table that pages use, as stored. */
+export type Account = { id: string; name: string; email: string; timeZone?: string | null; units?: string | null; measure?: string | null };
+
+/** The account with an email Cloudflare Access verified, ignoring case, made on their first visit. It has no password. */
+export async function accountFor(email: string): Promise<Account> {
+  const { auth, db } = await instance();
+  const find = () =>
+    db
+      .prepare('SELECT id, name, email, timeZone, units, measure FROM "user" WHERE lower(email) = lower(?) ORDER BY createdAt LIMIT 1')
+      .get(email) as Account | undefined;
+  const existing = find();
+  if (existing) return existing;
+  try {
+    await (await auth.$context).internalAdapter.createUser({ email, name: email.split("@")[0], emailVerified: true }, { method: "cloudflare-access" });
+  } catch (error) {
+    // The phone asks for several things at once, so another request may have just made it.
+    if (!find()) throw error;
+  }
+  return find()!;
+}
+
+/** Saves some of a user's own settings. By id, not by session: someone who came through Access has none. */
+export async function saveAccount(userId: string, changes: Partial<Pick<Account, "timeZone" | "units" | "measure">>): Promise<void> {
+  await (await (await auth()).$context).internalAdapter.updateUser(userId, changes);
 }
 
 /** The user's time zone, for callers that have only an id (the Claude connector). */
