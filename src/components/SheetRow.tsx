@@ -1,14 +1,15 @@
 "use client";
 
-import { useId, useRef, type ReactNode, type Ref } from "react";
+import { useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
 
+import { BottomSheet, type SheetHandle } from "@/components/BottomSheet";
 import { Chevron } from "@/components/Chevron";
-import { DIALOG, FOCUS_RING, RAISED_BUTTON, ROW_LINK, TEXT_BUTTON } from "@/components/iconButton";
+import { RAISED_BUTTON, ROW_LINK, TEXT_BUTTON } from "@/components/iconButton";
 import { SETTINGS_ROW } from "@/components/SettingsGroup";
 
-// A settings row that opens a sheet (a centred dialog on a wide screen) with its form or details; with
+// A settings row that opens a BottomSheet with its form or details; with
 // `button`, a button that opens one: raised, for the top of the page, or a plain accent word.
-// `ref` is the dialog, for closing it once a form is done.
+// `ref` is the sheet, for closing it once a form is done.
 export function SheetRow({
   label,
   value,
@@ -24,19 +25,18 @@ export function SheetRow({
   /** What the row shows, in place of the label and value. */
   face?: ReactNode;
   button?: boolean | "text";
-  ref?: Ref<HTMLDialogElement>;
+  ref?: Ref<SheetHandle>;
   children: ReactNode;
 }) {
-  const id = useId();
-  const row = useRef<HTMLDivElement>(null);
-  const sheet = () => row.current!.querySelector("dialog")!;
+  const sheet = useRef<SheetHandle>(null);
+  useImperativeHandle(ref, () => sheet.current!);
 
   return (
-    <div ref={row}>
+    <div>
       <button
         type="button"
         aria-haspopup="dialog"
-        onClick={() => sheet().showModal()}
+        onClick={(e) => sheet.current?.open(e.currentTarget)}
         className={`cursor-pointer ${button === "text" ? TEXT_BUTTON : button ? `w-full ${RAISED_BUTTON}` : `${SETTINGS_ROW} ${ROW_LINK}`}`}
       >
         {button ? (
@@ -51,25 +51,9 @@ export function SheetRow({
           ))
         )}
       </button>
-      <dialog
-        ref={ref}
-        aria-labelledby={id}
-        // A tap on the backdrop is a tap on the dialog itself, outside its content: that closes it.
-        onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-        className={DIALOG}
-      >
-        <div className="flex flex-col gap-5 px-6 pt-4 pb-8">
-          <div className="flex items-center justify-between">
-            <h2 id={id} className="text-lg font-semibold">
-              {title}
-            </h2>
-            <button type="button" onClick={() => sheet().close()} className={`-mr-3 h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-muted ${FOCUS_RING}`}>
-              Close
-            </button>
-          </div>
-          {children}
-        </div>
-      </dialog>
+      <BottomSheet ref={sheet} title={title}>
+        {children}
+      </BottomSheet>
     </div>
   );
 }

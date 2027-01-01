@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 
 import type { SaveResult } from "@/app/run/[date]/actions";
-import { DIALOG, FOCUS_RING, PRIMARY_BUTTON, RAISED_BUTTON, SECONDARY_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
+import { BottomSheet, type SheetHandle } from "@/components/BottomSheet";
+import { FOCUS_RING, PRIMARY_BUTTON, RAISED_BUTTON, SECONDARY_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
 import { lengthAt, LengthStepper, type Length } from "@/components/LengthStepper";
 import { SafetyNote, SavedNotes } from "@/components/SafetyNote";
 import { dayOfMonth, shortDayLabel, weekday } from "@/lib/format";
@@ -34,46 +34,61 @@ type Props = {
 // Run detail: "Edit run" opens a sheet to change the run's length and its day, saved together. Opens on its
 // own when the page is reached at #edit (Today's Edit, the Week page's drag handle).
 export function EditRun(props: Props) {
-  const sheet = useRef<HTMLDialogElement>(null);
+  const sheet = useRef<SheetHandle>(null);
+  const button = useRef<HTMLButtonElement>(null);
   // Counts the times it's been closed, so the form starts afresh each time it's opened.
   const [closed, setClosed] = useState(0);
+  // Saved with something to read first, so there's nothing left to cancel.
+  const [saved, setSaved] = useState(false);
   // The run's new day, once it's saved there with something to read first: closing the sheet goes to it.
   const movedTo = useRef<string>(undefined);
   const router = useRouter();
 
   useEffect(() => {
-    if (window.location.hash === "#edit") sheet.current?.showModal();
+    if (window.location.hash === "#edit") sheet.current?.open(button.current);
   }, []);
+
+  // Leaving the page some other way closes the sheet too, and must not then go to the run's new day.
+  useLayoutEffect(() => () => void (movedTo.current = undefined), []);
 
   return (
     <>
-      <button type="button" onClick={() => sheet.current?.showModal()} className={`w-full cursor-pointer ${RAISED_BUTTON}`}>
+      <button ref={button} type="button" onClick={() => sheet.current?.open(button.current)} className={`w-full cursor-pointer ${RAISED_BUTTON}`}>
         Edit run
       </button>
-      <dialog
+      <BottomSheet
         ref={sheet}
-        aria-labelledby="edit-run"
-        // A tap on the backdrop is a tap on the dialog itself, outside its content: that closes it.
-        onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-        onClose={() => {
+        title="Edit run"
+        closeLabel={saved ? "Close" : "Cancel"}
+        onClosed={() => {
           setClosed((n) => n + 1);
+          setSaved(false);
           if (movedTo.current) router.push(`/run/${movedTo.current}`);
           movedTo.current = undefined;
         }}
-        className={DIALOG}
       >
-        <EditForm key={closed} {...props} close={() => sheet.current?.close()} onMoved={(to) => (movedTo.current = to)} />
-      </dialog>
+        <EditForm
+          key={closed}
+          {...props}
+          close={() => sheet.current?.close()}
+          onSaved={(to) => {
+            setSaved(true);
+            movedTo.current = to;
+          }}
+        />
+      </BottomSheet>
     </>
   );
 }
 
-function EditForm({ action, length, move, remove, close, onMoved }: Props & { close: () => void; onMoved: (to: string) => void }) {
+function EditForm({ action, length, move, remove, close, onSaved }: Props & { close: () => void; onSaved: (movedTo?: string) => void }) {
   // Close once it's saved with nothing to say about it; with a warning, stay open to show it.
   const [result, formAction, pending] = useActionState(async (prev: SaveResult | undefined, form: FormData) => {
     const saved = await action(prev, form);
-    if ("warnings" in saved && saved.movedTo) onMoved(saved.movedTo);
-    if ("warnings" in saved && saved.warnings.length === 0) close();
+    if ("warnings" in saved) {
+      if (saved.warnings.length === 0) close();
+      else onSaved(saved.movedTo);
+    }
     return saved;
   }, undefined);
   // How far the stepper has gone, from the run's length now or (after Reset) from the plan's own. It holds only
@@ -104,16 +119,7 @@ function EditForm({ action, length, move, remove, close, onMoved }: Props & { cl
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-5 px-6 pt-4 pb-8">
-      <div className="flex items-center justify-between">
-        <h2 id="edit-run" className="text-lg font-semibold">
-          Edit run
-        </h2>
-        <button type="button" onClick={close} className={`-mr-3 h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-muted ${FOCUS_RING}`}>
-          {saved ? "Close" : "Cancel"}
-        </button>
-      </div>
-
+    <form action={formAction} className="flex flex-col gap-5">
       {length && stepped && (
         <section className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between gap-3">
@@ -152,10 +158,10 @@ function EditForm({ action, length, move, remove, close, onMoved }: Props & { cl
       <SavedNotes result={result} />
 
       {saved?.movedTo ? (
-        // Saved, with something to read first: the run is on its new day's page now.
-        <Link href={`/run/${saved.movedTo}`} className={`flex items-center justify-center ${PRIMARY_BUTTON}`}>
+        // Saved, with something to read first: closing goes to the run on its new day.
+        <button type="button" onClick={close} className={`cursor-pointer ${PRIMARY_BUTTON}`}>
           Saved, see the run
-        </Link>
+        </button>
       ) : (
         <div className="flex gap-2.5">
           <button type="submit" disabled={pending || (!lengthChanged && !moved)} className={`flex-1 cursor-pointer ${PRIMARY_BUTTON}`}>

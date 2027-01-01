@@ -23,6 +23,7 @@ import {
   type Prefs,
   type Units,
 } from "@/lib/format";
+import { DEEPER } from "@/lib/navigation";
 import { goalPace, type Lift, type Plan, type Run } from "@/lib/plan";
 import type { WeekDay } from "@/lib/week";
 
@@ -58,12 +59,12 @@ export function RunCard({
   return (
     <HeroFigure title={runLabel(run)} aside={done && <StatusWord status={done.status} />} value={value} unit={unit} backup={backup} line={key} details={details}>
       <div className="flex gap-2.5">
-        <Link href={`/run/${run.date}`} className={`flex flex-1 items-center justify-center ${PRIMARY_BUTTON}`}>
+        <Link href={`/run/${run.date}`} transitionTypes={DEEPER} className={`flex flex-1 items-center justify-center ${PRIMARY_BUTTON}`}>
           {done ? "See your run" : "Session details"}
         </Link>
         {/* One tap to the edit sheet: a run still to do can change length, or move unless Cadent lined it up itself. */}
         {!done && (
-          <Link href={`/run/${run.date}#edit`} className={RAISED_BUTTON}>
+          <Link href={`/run/${run.date}#edit`} transitionTypes={DEEPER} className={RAISED_BUTTON}>
             Edit
           </Link>
         )}

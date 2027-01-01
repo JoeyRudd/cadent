@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { ClaudeApprove } from "@/components/ClaudeApprove";
 import { HeroWords } from "@/components/Hero";
-import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, PagePlaceholder, Sheet, Top } from "@/components/Page";
 import { checkAuthorize, connectorUrls, type AuthorizeRequest } from "@/lib/oauth";
 import { verifySession } from "@/lib/session";
 
@@ -17,11 +17,11 @@ const FIELDS = ["response_type", "client_id", "redirect_uri", "code_challenge", 
 // Claude's OAuth authorization endpoint (lib/oauth.ts). The signed-in user is whose data Claude gets.
 export default function Connect({ searchParams }: PageProps<"/connect">) {
   return (
-    <main className={PAGE}>
+    <Page>
       <Suspense fallback={<PagePlaceholder />}>
         <Approval searchParams={searchParams} />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 

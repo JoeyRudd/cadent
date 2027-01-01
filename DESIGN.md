@@ -8,7 +8,7 @@ this file records the rules they encode.
 - **The number is the hero.** One main figure per screen, large; details quieter beneath it.
 - **Calm by default.** Neutrals tinted green in light and plain graphite in dark, generous spacing, few borders. Colour carries meaning only.
 - **Two halves, no boxes.** The hero sits straight on the page; everything else stands on one sheet
-  below it that runs into the tab bar, grouped by a heading and space. Every page is a `Top` and a
+  below it that runs into the tab bar, grouped by a heading and space. Every page is a `Page` holding a `Top` and a
   `Sheet` (`components/Page.tsx`), with its hero from `components/Hero.tsx`.
 - **Results lead once they exist.** Before a run the plan is the big number; after, what was run is,
   with the plan beneath it.
@@ -56,3 +56,10 @@ decorative borders only (about 1.3:1 on `surface`), so never let a border alone 
 - Use the token names (`bg-surface`, `text-muted`, `rounded-card`), never raw hex or arbitrary values.
 - Phone width first. Touch targets at least 44px. Text contrast WCAG AA.
 - Components never fetch data; pages pass it in.
+- Anything that opens over a page is a `BottomSheet`: it drags down to close and handles Escape, the
+  backdrop, focus and closing when the page changes. `SheetRow` is one with its settings row.
+- A link that goes a step deeper has `transitionTypes={DEEPER}`, so its page slides in; Back slides it out.
+  Tabs switch at once. Pages are wrapped in `Page` for this.
+- Every page has its loading screen in `Loading.tsx`: its title and outlines laid out like the page. Change
+  one with the other, so nothing jumps when the page arrives.
+- An edit that saves straight away shows at once with `useOptimistic`, and goes back if it's refused.

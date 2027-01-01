@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 
 import { removeShoe, saveShoe, setRetired } from "@/app/shoes/actions";
+import type { SheetHandle } from "@/components/BottomSheet";
 import { Chevron } from "@/components/Chevron";
 import { INPUT, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/iconButton";
 import { SheetRow } from "@/components/SheetRow";
@@ -13,7 +14,7 @@ type Shared = { units: Units; /** The runner's usual pace, for the time already 
 
 /** "Add shoes" and its sheet. A `first` pair starts as the usual one for every kind of run. */
 export function AddShoes({ first, ...shared }: Shared & { first: boolean }) {
-  const sheet = useRef<HTMLDialogElement>(null);
+  const sheet = useRef<SheetHandle>(null);
   // Counts the pairs added, so the form starts afresh for the next one.
   const [added, setAdded] = useState(0);
   return (
@@ -33,7 +34,7 @@ export function AddShoes({ first, ...shared }: Shared & { first: boolean }) {
 
 /** A pair's row, `share` of the most used one's distance as its bar, opening its sheet to edit or retire it. */
 export function ShoeRow({ shoe, share, next, ...shared }: Shared & { shoe: WornShoe; share: number; next?: boolean }) {
-  const sheet = useRef<HTMLDialogElement>(null);
+  const sheet = useRef<SheetHandle>(null);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   const time = wornTime(shoe);

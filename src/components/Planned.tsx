@@ -4,6 +4,7 @@ import { Chevron } from "@/components/Chevron";
 import { OPEN_LINK } from "@/components/iconButton";
 import { SessionSteps, type Step } from "@/components/WorkoutBlocks";
 import { extraLabel, paceIn, paceTarget, perUnit, runLabel, shortDayLabel, targetText, zoneLabel, type Prefs } from "@/lib/format";
+import { DEEPER } from "@/lib/navigation";
 import { goalPace, type Lift, type Plan, type Run } from "@/lib/plan";
 import { paceOf } from "@/lib/week";
 
@@ -30,7 +31,7 @@ export function Session({ run, lift, plan, prefs }: { run: Run; lift?: Lift; pla
 /** The run after this one, opening it. `className` is its hover on whatever it sits on. */
 export function UpNext({ run, prefs, className = OPEN_LINK }: { run: Run; prefs: Prefs; className?: string }) {
   return (
-    <Link href={`/run/${run.date}`} className={`-m-3 flex items-start gap-1 rounded-card p-3 ${className}`}>
+    <Link href={`/run/${run.date}`} transitionTypes={DEEPER} className={`-m-3 flex items-start gap-1 rounded-card p-3 ${className}`}>
       <span className="flex-1">
         <span className="block text-lg font-semibold">Up next</span>
         <span className="block text-muted">

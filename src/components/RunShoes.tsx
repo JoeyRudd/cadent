@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useOptimistic, useRef, useState, useTransition } from "react";
 
 import { saveRunShoe } from "@/app/shoes/actions";
+import type { SheetHandle } from "@/components/BottomSheet";
 import { Chevron } from "@/components/Chevron";
 import { ROW_LINK } from "@/components/iconButton";
 import { SETTINGS_ROW, SettingsGroup } from "@/components/SettingsGroup";
 import { SheetRow } from "@/components/SheetRow";
 import { wholeDistance, type Units } from "@/lib/format";
+import { DEEPER } from "@/lib/navigation";
 import { shoeName, type WornShoe } from "@/lib/shoekinds";
 
 type Props = {
@@ -25,15 +27,16 @@ type Props = {
 
 /** The pair a run is in, before or after it's run: tapping it picks another for this run alone. */
 export function RunShoes({ date, shoes, worn, picked, runs, units }: Props) {
-  const sheet = useRef<HTMLDialogElement>(null);
+  const sheet = useRef<SheetHandle>(null);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
-  const shoe = shoes.find((s) => s.id === worn);
+  const [shown, show] = useOptimistic({ worn, picked });
+  const shoe = shoes.find((s) => s.id === shown.worn);
 
   if (shoes.length === 0) {
     return (
       <SettingsGroup title="Shoes">
-        <Link href="/shoes" className={`${SETTINGS_ROW} ${ROW_LINK}`}>
+        <Link href="/shoes" transitionTypes={DEEPER} className={`${SETTINGS_ROW} ${ROW_LINK}`}>
           <span className="flex-1 font-medium">Track your shoes</span>
           <span className="font-medium text-accent">Add</span>
           <Chevron />
@@ -44,6 +47,7 @@ export function RunShoes({ date, shoes, worn, picked, runs, units }: Props) {
 
   function pick(id: string | null) {
     start(async () => {
+      show({ worn: id ?? undefined, picked: true });
       const failed = await saveRunShoe(date, id);
       setError(failed?.error);
       if (!failed) sheet.current?.close();
@@ -60,7 +64,7 @@ export function RunShoes({ date, shoes, worn, picked, runs, units }: Props) {
           <>
             <span className="min-w-0 flex-1">
               <span className="block font-medium wrap-anywhere">{shoe ? shoeName(shoe) : "No shoes"}</span>
-              <span className="block text-sm text-muted">{picked ? "Picked for this run" : shoe ? `Your usual for ${runs}` : "Pick the pair you wore or will wear"}</span>
+              <span className="block text-sm text-muted">{shown.picked ? "Picked for this run" : shoe ? `Your usual for ${runs}` : "Pick the pair you wore or will wear"}</span>
             </span>
             {shoe && <span className="whitespace-nowrap text-muted">{wholeDistance(shoe.distance_m, units)}</span>}
             <Chevron />
@@ -71,7 +75,7 @@ export function RunShoes({ date, shoes, worn, picked, runs, units }: Props) {
           {shoes
             .filter((s) => !s.retired || s.id === worn)
             .map((s) => (
-              <Choice key={s.id} name={shoeName(s)} aside={wholeDistance(s.distance_m, units)} chosen={s.id === worn} disabled={pending} onPick={() => pick(s.id)} />
+              <Choice key={s.id} name={shoeName(s)} aside={wholeDistance(s.distance_m, units)} chosen={s === shoe} disabled={pending} onPick={() => pick(s.id)} />
             ))}
           <Choice name="No shoes" chosen={!shoe} disabled={pending} onPick={() => pick(null)} />
         </div>
@@ -89,7 +93,7 @@ export function RunShoes({ date, shoes, worn, picked, runs, units }: Props) {
 
 function Choice({ name, aside, chosen, disabled, onPick }: { name: string; aside?: string; chosen: boolean; disabled: boolean; onPick: () => void }) {
   return (
-    <button type="button" aria-pressed={chosen} disabled={disabled} onClick={onPick} className={`cursor-pointer disabled:opacity-50 ${SETTINGS_ROW} ${ROW_LINK}`}>
+    <button type="button" aria-pressed={chosen} disabled={disabled} onClick={onPick} className={`cursor-pointer ${SETTINGS_ROW} ${ROW_LINK}`}>
       <span className="min-w-0 flex-1 font-medium wrap-anywhere">{name}</span>
       {aside && <span className="whitespace-nowrap text-muted">{aside}</span>}
       <svg

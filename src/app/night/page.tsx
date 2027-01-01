@@ -2,8 +2,9 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { HeroWords, type Tone } from "@/components/Hero";
+import { LoadingNight } from "@/components/Loading";
 import { NightMeasures } from "@/components/NightMeasures";
-import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, Sheet, Top } from "@/components/Page";
 import { BADGES } from "@/components/Readiness";
 import { shortDayLabel, weekday } from "@/lib/format";
 import type { Night } from "@/lib/night";
@@ -17,11 +18,11 @@ const NIGHTS = 14;
 
 export default function NightPage() {
   return (
-    <main className={PAGE}>
-      <Suspense fallback={<PagePlaceholder />}>
+    <Page>
+      <Suspense fallback={<LoadingNight />}>
         <Night />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 

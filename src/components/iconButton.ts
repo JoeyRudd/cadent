@@ -29,7 +29,3 @@ export const SECONDARY_BUTTON =
 
 // The quieter button beside or instead of a primary one where it sits straight on the page, not on a surface.
 export const RAISED_BUTTON = `flex h-13 items-center justify-center rounded-full bg-raised px-6 text-base font-semibold text-ink active:opacity-80 ${FOCUS_RING}`;
-
-// A panel over the page: up from the bottom on a phone, centred on a wide screen.
-export const DIALOG =
-  "mx-auto mt-auto mb-0 w-full max-w-md rounded-t-sheet bg-dialog text-ink transition duration-200 ease-out backdrop:bg-black/50 motion-reduce:transition-none md:my-auto md:rounded-sheet starting:translate-y-8 starting:opacity-0";
