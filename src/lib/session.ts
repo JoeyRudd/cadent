@@ -5,7 +5,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 
-import { auth } from "./auth";
+import { accessEmail, throughAccess } from "./access";
+import { accountFor, auth, type Account } from "./auth";
 import { DEFAULT_PREFS, MEASURES, UNITS, type Measure, type Prefs, type Units } from "./format";
 import { DEFAULT_TIME_ZONE, isTimeZone } from "./plan";
 
@@ -13,9 +14,9 @@ export type SessionUser = { id: string; name: string; email: string; timeZone: s
 
 /** The signed-in user, or undefined. Reads the request, so call it behind <Suspense>. */
 export const currentUser = cache(async (): Promise<SessionUser | undefined> => {
-  const session = await (await auth()).api.getSession({ headers: await headers() });
-  if (!session) return undefined;
-  const { id, name, email, timeZone, units, measure } = session.user;
+  const account = await signedIn(await headers());
+  if (!account) return undefined;
+  const { id, name, email, timeZone, units, measure } = account;
   return {
     id,
     name,
@@ -27,6 +28,15 @@ export const currentUser = cache(async (): Promise<SessionUser | undefined> => {
     },
   };
 });
+
+/** Through Cloudflare, Access alone says who it is: a Cadent session cookie is never looked at, so the two can't disagree. */
+async function signedIn(requestHeaders: Headers): Promise<Account | undefined> {
+  if (throughAccess(requestHeaders)) {
+    const email = await accessEmail(requestHeaders);
+    return email === undefined ? undefined : accountFor(email);
+  }
+  return (await (await auth()).api.getSession({ headers: requestHeaders }))?.user;
+}
 
 /** The signed-in user, or sends the visitor to /login. */
 export async function verifySession(): Promise<SessionUser> {
