@@ -18,7 +18,10 @@ export function runTypeLabel(type: RunType): string {
 }
 
 /** Blocks around a workout's main set, never what names it. */
-const SUPPORT_BLOCKS = new Set(["warm-up", "warmup", "drills", "cool-down", "cooldown", "strides"]);
+const SUPPORT_BLOCKS = new Set(["warm-up", "warmup", "drills", "cool-down", "cooldown", "strides", "recovery", "rest"]);
+
+/** Names that say nothing about a workout, so its type names it better. */
+const PLAIN_BLOCKS = new Set(["run", "repeat"]);
 
 /** A workout's main set: its first block that isn't warm-up, drills or cool-down. Undefined for a run without blocks. */
 export function mainSet(run: Pick<Run, "blocks">): Block | undefined {
@@ -28,7 +31,8 @@ export function mainSet(run: Pick<Run, "blocks">): Block | undefined {
 /** What a run is called: a workout by its main set ("Sub-threshold", "HM pace"), anything else by its type. */
 export function runLabel(run: Pick<Run, "type" | "blocks">): string {
   const main = mainSet(run);
-  return main ? blockLabel(main).name : runTypeLabel(run.type);
+  const name = main && blockLabel(main).name;
+  return name && !PLAIN_BLOCKS.has(name.toLowerCase()) ? name : runTypeLabel(run.type);
 }
 
 /** Distances in kilometres or miles. */
@@ -189,6 +193,7 @@ export function weekday(day: string): string {
 
 /** One workout block as a name and a detail line, e.g. "Sub-threshold" / "4 × 6 min @ 5:40–5:55 /km, 1 min rest". */
 export function blockLabel(block: Block, units: Units = "km"): { name: string; detail: string } {
+  if (block.steps) return repeatLabel(block, block.steps, units);
   let amount = "";
   if (block.distance_m !== undefined) amount = distance(block.distance_m, units);
   else if (block.duration_s !== undefined) amount = duration(block.duration_s);
@@ -200,8 +205,24 @@ export function blockLabel(block: Block, units: Units = "km"): { name: string; d
   if (block.hr_ceiling) parts.push(`under ${block.hr_ceiling} bpm`);
 
   let detail = parts.join(" ");
-  if (block.recovery_s) detail += `, ${duration(block.recovery_s)} rest`;
+  detail += recoveryNote(block, units);
+  if (block.lap_button) detail += ", until you press lap";
   return { name: block.label.charAt(0).toUpperCase() + block.label.slice(1), detail };
+}
+
+function recoveryNote({ recovery_s, recovery_m }: Block, units: Units): string {
+  if (recovery_s) return `, ${duration(recovery_s)} rest`;
+  return recovery_m ? `, ${distance(recovery_m, units)} recovery` : "";
+}
+
+/** A repeat of several steps: "Hills" / "4 × (hard 3 min, float 1 min)". One just called "repeat" goes by its first step. */
+function repeatLabel(block: Block, steps: Block[], units: Units): { name: string; detail: string } {
+  const labels = steps.map((step) => blockLabel(step, units));
+  const own = block.label.charAt(0).toUpperCase() + block.label.slice(1);
+  return {
+    name: PLAIN_BLOCKS.has(block.label.toLowerCase()) ? labels[0].name : own,
+    detail: `${block.reps} × (${labels.map((l) => `${l.name.toLowerCase()} ${l.detail}`.trim()).join(", ")})${recoveryNote(block, units)}`,
+  };
 }
 
 const SHORT_DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

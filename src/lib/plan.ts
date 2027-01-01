@@ -16,8 +16,14 @@ export type Block = {
   duration_s?: number;
   pace_s_per_km?: [number, number];
   hr_ceiling?: number;
+  /** The recovery between reps, by time or by distance: never both. */
   recovery_s?: number;
+  recovery_m?: number;
   zone?: string;
+  /** Ends when the runner presses the lap button: `duration_s` or `distance_m` is then only an estimate. */
+  lap_button?: true;
+  /** A repeat of several steps, done in order `reps` times. Its steps hold the lengths and targets, and can't repeat themselves. */
+  steps?: Block[];
 };
 
 export type Extra = { type: string; reps?: number | [number, number]; duration_s: number };
@@ -39,10 +45,12 @@ export type Run = {
   planned_date?: string;
   /** Set by currentPlan (moves.ts) on a run lined up with the day Garmin recorded it, or rolled on to a free day: it moves itself. */
   lined_up?: boolean;
-  /** Set by withChanges (changes.ts) on a run Claude made longer or shorter: the plan's own distance. */
+  /** Set on a run made longer or shorter (withChanges in changes.ts, withRunDays in rundays.ts): the plan's own distance. */
   planned_distance_m?: number;
   /** Set on a run the runner added themselves (rundays.ts): the plan as written doesn't have it. */
   added?: boolean;
+  /** Set on one of the plan's own runs the runner edited (rundays.ts): the plan as written has another version of it. */
+  edited?: boolean;
 };
 
 export type Lift = {

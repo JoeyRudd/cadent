@@ -104,6 +104,19 @@ export const TABLES = {
   json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 )`,
+  plan_drafts: `CREATE TABLE IF NOT EXISTS plan_drafts (
+  user_id TEXT PRIMARY KEY,
+  version TEXT NOT NULL,
+  json TEXT NOT NULL,
+  base TEXT,
+  clashes TEXT NOT NULL,
+  saved_at TEXT NOT NULL
+)`,
+  previous_plans: `CREATE TABLE IF NOT EXISTS previous_plans (
+  user_id TEXT PRIMARY KEY,
+  json TEXT NOT NULL,
+  saved_at TEXT NOT NULL
+)`,
   shoes: `CREATE TABLE IF NOT EXISTS shoes (
   user_id TEXT NOT NULL,
   id TEXT NOT NULL,
