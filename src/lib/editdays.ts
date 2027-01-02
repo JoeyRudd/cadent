@@ -6,9 +6,12 @@ import { checkPlan } from "./check";
 import { shortDayLabel } from "./format";
 import { canDelete, currentPlan, savedPlan, savedWarnings } from "./moves";
 import { allSessions, isDay, runOn, type Plan, type Run } from "./plan";
+import { parseWorkout } from "./planfile";
 import { getPlan, NO_PLAN } from "./plans";
 import { ADD_TYPES, newRun, savedRunDays, saveRunDay, withRunDays, type AddType } from "./rundays";
 import type { Finding } from "./rules";
+import { usualPace } from "./shoes";
+import { noLength, pacesFor, totalled, unsizedStep } from "./steps";
 import { isRun, weekBounds } from "./week";
 
 const findingKey = (f: Finding) => `${f.code} ${f.day}`;
@@ -24,6 +27,28 @@ function withRun(plan: Plan, run: Run): Plan {
  * (changes.ts), when it breaks a safety rule. The fields come from the client, so they're checked here.
  */
 export function tryAddRun(userId: string, date: string, type: string, distance_m: number, today: string, file = dbPath()): ChangeResult {
+  if (!(ADD_TYPES as readonly string[]).includes(type)) return { error: "Pick a kind of run." };
+  return addRun(userId, date, (shown) => newRun(shown, type as AddType, date, distance_m), today, file);
+}
+
+/** tryAddRun for a run built in the workout editor: any type but a race, its distance worked out from its steps. */
+export function tryAddWorkout(userId: string, date: string, value: unknown, today: string, file = dbPath()): ChangeResult {
+  const parsed = parseWorkout(value);
+  if ("error" in parsed) return parsed;
+  const { workout } = parsed;
+  if (workout.type === "race") return { error: "Pick a kind of run." };
+  const open = unsizedStep(workout.blocks ?? []);
+  if (open) return { error: noLength(open) };
+  return addRun(
+    userId,
+    date,
+    (shown) => ({ date, kind: "run", ...totalled(workout, pacesFor(shown, usualPace(userId, today, file))), added: true }),
+    today,
+    file,
+  );
+}
+
+function addRun(userId: string, date: string, build: (shown: Plan) => Run, today: string, file: string): ChangeResult {
   // savedPlan first: a read error should fail the save, where currentPlan would fall back to the plan as written.
   const saved = savedPlan(userId, file);
   const shown = currentPlan(userId, today, file);
@@ -31,13 +56,12 @@ export function tryAddRun(userId: string, date: string, type: string, distance_m
   if (!saved || !shown || !rules) return { error: NO_PLAN };
   if (!isDay(date) || !weekBounds(shown, date)) return { error: "Pick a day in your plan." };
   if (date < today) return { error: "That day is in the past." };
-  if (!(ADD_TYPES as readonly string[]).includes(type)) return { error: "Pick a kind of run." };
-  const bad = lengthError(distance_m);
+  const run = build(shown);
+  const bad = lengthError(run.distance_m);
   if (bad) return { error: bad };
   if (runOn(shown, date)) return { error: "That day already has a run." };
   if (activitiesBetween(userId, date, date, file).some(isRun)) return { error: "You've already run that day." };
 
-  const run = newRun(shown, type as AddType, date, distance_m);
   // Checked on the day it will be run, whichever planned date it's kept under below.
   const before = new Set(checkPlan(rules.plan, rules.history, today, rules.from).map(findingKey));
   const after = checkPlan(withRun(rules.plan, run), rules.history, today, rules.from);

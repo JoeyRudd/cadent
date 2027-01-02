@@ -77,6 +77,18 @@ function targets(block: Block, units: Units, goalPace?: number): string {
   return parts.join(", ");
 }
 
+/** What to hold in a block, or for one step of a repeat its name and amount too: "hard 3 min (4:10–4:20 /km)". */
+function stepLine(step: Block, block: Block, units: Units, goalPace?: number): string {
+  const hold = targets(step, units, goalPace);
+  if (step === block) return hold;
+  return `${step.label.toLowerCase()} ${amount(step, units).toLowerCase()}${hold && ` (${hold})`}`;
+}
+
+/** How long the recovery between a block's reps is: "3 min", "0.2 km". */
+export function recovery({ recovery_s, recovery_m }: Block, units: Units): string | undefined {
+  return recovery_s ? duration(recovery_s) : recovery_m ? distance(recovery_m, units) : undefined;
+}
+
 /** One line of a session: how much, of what, and what to hold. `main` marks the part that matters. */
 export type Step = { amount: string; name: string; detail?: string; main?: boolean };
 
@@ -98,12 +110,15 @@ export function SessionSteps({
   const main = mainSet({ blocks });
   const steps: Step[] = [
     ...before,
-    ...blocks.map((block) => ({
-      amount: amount(block, units),
-      name: blockLabel(block).name,
-      detail: [targets(block, units, goalPace), block.recovery_s && `${duration(block.recovery_s)} easy jog between`].filter(Boolean).join(", "),
-      main: block === main,
-    })),
+    ...blocks.map((block) => {
+      const between = recovery(block, units);
+      return {
+        amount: amount(block, units),
+        name: blockLabel(block).name,
+        detail: [...(block.steps ?? [block]).map((step) => stepLine(step, block, units, goalPace)), between && `${between} easy jog between`].filter(Boolean).join(", "),
+        main: block === main,
+      };
+    }),
     ...after,
   ];
   return (

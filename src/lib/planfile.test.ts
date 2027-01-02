@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import planJson from "../../data/plan.json";
 import { checkPlan } from "./check";
-import { MAX_PLAN_CHARS, parsePlan } from "./planfile";
+import { cleanPlan, MAX_PLAN_CHARS, parsePlan, parseWorkout, planFile } from "./planfile";
 import type { Plan } from "./plan";
 
 /** The smallest plan the format allows: one Monday week, one run and one lift. */
@@ -132,5 +132,87 @@ describe("parsePlan", () => {
       name: "x",
     }));
     expect(error(manySessions)).toMatch(/more than 50/);
+  });
+});
+
+describe("the format's repeats, distance recoveries and lap-button steps", () => {
+  /** The plan with `blocks` on its run. */
+  const withBlocks = (blocks: unknown) => {
+    const plan = minimal();
+    (plan.weeks as { sessions: Record<string, unknown>[] }[])[0].sessions[0].blocks = blocks;
+    return plan;
+  };
+  const blocks = [
+    { label: "warm-up", duration_s: 900, zone: "z2", lap_button: true },
+    { label: "hills", reps: 3, recovery_s: 120, steps: [{ label: "up", duration_s: 60, hr_ceiling: 180 }, { label: "jog", distance_m: 200 }] },
+    { label: "reps", reps: 4, distance_m: 400, recovery_m: 200 },
+  ];
+
+  it("keeps them", () => {
+    const result = parse(withBlocks(blocks)) as { plan: Plan };
+    expect(result.plan.weeks[0].sessions[0]).toMatchObject({ blocks });
+  });
+
+  it("calls a repeat with no label one, and drops lap_button: false", () => {
+    const result = parse(withBlocks([{ reps: 2, steps: [{ label: "run", duration_s: 60, lap_button: false }] }])) as { plan: Plan };
+    expect(result.plan.weeks[0].sessions[0]).toMatchObject({ blocks: [{ label: "repeat", reps: 2, steps: [{ label: "run", duration_s: 60 }] }] });
+    expect(JSON.stringify(result)).not.toContain("lap_button");
+  });
+
+  it("refuses the rest, naming the week and the day", () => {
+    const step = { label: "run", duration_s: 60 };
+    const cases: [unknown, RegExp][] = [
+      [[{ label: "x", reps: 2, steps: [{ ...step, reps: 2 }] }], /can't have reps/],
+      [[{ label: "x", reps: 2, steps: [{ label: "y", reps: 2, steps: [step] }] }], /can't be nested|can't have reps/],
+      [[{ label: "x", reps: 2, steps: [{ label: "y", steps: [step] }] }], /can't have steps/],
+      [[{ label: "x", reps: 2, steps: [] }], /at least one step/],
+      [[{ label: "x", reps: 2, steps: Array(21).fill(step) }], /more than 20/],
+      [[{ label: "x", reps: 1.5, steps: [step] }], /whole number/],
+      [[{ label: "x", reps: 101, steps: [step] }], /up to 100/],
+      [[{ label: "x", steps: [step] }], /reps should be/],
+      [[{ label: "x", reps: 2, steps: [step], distance_m: 5000 }], /distance_m belongs on one of them/],
+      [[{ label: "x", reps: 2, recovery_s: 60, recovery_m: 200 }], /not both/],
+      [[{ label: "x", lap_button: true }], /estimate/],
+      [[{ ...step, lap_button: "yes" }], /true or false/],
+      [[null], /should be an object/],
+    ];
+    for (const [bad, message] of cases) {
+      expect(error(withBlocks(bad)), JSON.stringify(bad)).toMatch(message);
+      expect(error(withBlocks(bad))).toMatch(/^Week 1, Tue, Nov 3 \(2026-11-03\)/);
+    }
+  });
+
+  it("lists every session that needs fixing", () => {
+    const plan = minimal();
+    const sessions = (plan.weeks as { sessions: Record<string, unknown>[] }[])[0].sessions;
+    sessions[0].distance_m = "8 km";
+    sessions[1].kind = "swim";
+    expect(parse(plan)).toEqual({
+      error: expect.stringContaining("Tue, Nov 3"),
+      errors: [expect.stringContaining("Tue, Nov 3"), expect.stringContaining("Wed, Nov 4")],
+    });
+  });
+
+  it("writes a plan as a file that reads back unchanged", () => {
+    const { plan } = parse(withBlocks(blocks)) as { plan: Plan };
+    expect(parsePlan(planFile(plan))).toEqual({ plan });
+    expect(parsePlan(planFile((parse(planJson) as { plan: Plan }).plan))).toEqual(parse(planJson));
+  });
+
+  it("cleans a plan of what the app adds to a run, and survives anything else", () => {
+    const { plan } = parse(minimal()) as { plan: Plan };
+    const run = { ...plan.weeks[0].sessions[0], added: true, planned_date: "2026-11-05", lined_up: true };
+    expect(cleanPlan({ ...plan, weeks: [{ ...plan.weeks[0], sessions: [run, plan.weeks[0].sessions[1]] }] })).toEqual({ plan });
+    for (const junk of [null, undefined, 5, "x", [], { weeks: [null] }]) expect(cleanPlan(junk)).toHaveProperty("error");
+  });
+});
+
+describe("parseWorkout", () => {
+  it("needs a distance only without steps, and checks every field", () => {
+    expect(parseWorkout({ type: "easy", distance_m: 8000, blocks: [] })).toEqual({ workout: { type: "easy", distance_m: 8000 } });
+    expect(parseWorkout({ type: "tempo", blocks: [{ label: "run", duration_s: 60 }] })).toHaveProperty("workout");
+    for (const bad of [null, "x", {}, { type: "easy" }, { type: "jog", distance_m: 1 }, { type: "easy", distance_m: 8000, blocks: "x" }]) {
+      expect(parseWorkout(bad)).toHaveProperty("error");
+    }
   });
 });

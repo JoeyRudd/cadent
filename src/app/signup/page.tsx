@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -8,6 +9,7 @@ import { AuthForm } from "@/components/AuthForm";
 import { HeroWords } from "@/components/Hero";
 import { RAISED_BUTTON } from "@/components/iconButton";
 import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { throughAccess } from "@/lib/access";
 import { canSignUp } from "@/lib/auth";
 import { currentUser } from "@/lib/session";
 
@@ -29,6 +31,8 @@ export default function Signup({ searchParams }: PageProps<"/signup">) {
 async function Form({ searchParams }: Pick<PageProps<"/signup">, "searchParams">) {
   await connection();
   if (await currentUser()) redirect("/");
+  // Through Cloudflare Access an account is made on the first visit, so there's no form.
+  if (throughAccess(await headers())) redirect("/login");
   if (!(await canSignUp())) {
     return (
       <>

@@ -1,12 +1,25 @@
-import type { ReactNode } from "react";
+import { ViewTransition, type ReactNode } from "react";
 
 import { BackLink } from "@/components/BackLink";
 import { Arrow } from "@/components/Chevron";
 import { PLAIN_ICON_BUTTON } from "@/components/iconButton";
 
 // Every page's two halves: what matters most straight on the page, and the rest on one sheet that runs
-// into the tab bar. A page is <main className={PAGE}> holding a <Top> and a <Sheet>.
-export const PAGE = "sheet-behind flex min-h-page flex-col bg-bg";
+// into the tab bar. A page is a <Page> holding a <Top> and a <Sheet>.
+export const PAGE = "flex min-h-page flex-col bg-bg";
+
+/** A page. It slides in over the one that opened it and back out again (globals.css); any other change, like a tab, is at once. */
+export function Page({ children }: { children: ReactNode }) {
+  return (
+    <ViewTransition
+      default="none"
+      enter={{ "nav-forward": "nav-forward on-top", "nav-back": "nav-back", default: "none" }}
+      exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back on-top", default: "none" }}
+    >
+      <main className={PAGE}>{children}</main>
+    </ViewTransition>
+  );
+}
 
 /** The width both halves share, so the sheet's text lines up with what's above it. `narrow` for a page read in one column. */
 const column = (narrow?: boolean) => `mx-auto w-full max-w-md px-6 ${narrow ? "md:max-w-xl" : "md:max-w-3xl"}`;
@@ -56,7 +69,7 @@ export function Sheet({ narrow, className = "", children }: { narrow?: boolean; 
   );
 }
 
-/** The two halves, empty, so a page doesn't jump when it streams in. */
+/** The two halves, empty, while a page that isn't one of the app's own (signing in, connecting Claude) streams in. The rest: Loading.tsx. */
 export function PagePlaceholder() {
   return (
     <>

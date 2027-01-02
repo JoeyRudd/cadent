@@ -35,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPLY_SAVED_THEME }} />
       </head>
-      <body className="min-h-full pb-tabbar">
+      <body className="sheet-behind min-h-full pb-tabbar">
         <Suspense>
           <RefreshOnReturn />
         </Suspense>

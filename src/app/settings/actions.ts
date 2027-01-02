@@ -1,9 +1,8 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { headers } from "next/headers";
 
-import { auth } from "@/lib/auth";
+import { saveAccount } from "@/lib/auth";
 import { connectGarmin, disconnectGarmin, type ConnectState } from "@/lib/garmin";
 import { MEASURES, UNITS, type Measure, type Units } from "@/lib/format";
 import { isTimeZone, localDate } from "@/lib/plan";
@@ -66,22 +65,22 @@ export async function disconnect(): Promise<string | undefined> {
 
 /** Saves the time zone the user's days are counted in (a Settings select, so only a real zone arrives). */
 export async function saveTimeZone(form: FormData): Promise<void> {
-  await verifySession();
+  const user = await verifySession();
   const timeZone = form.get("timeZone");
   if (typeof timeZone !== "string" || !isTimeZone(timeZone)) return;
-  await (await auth()).api.updateUser({ body: { timeZone }, headers: await headers() });
+  await saveAccount(user.id, { timeZone });
   refresh();
 }
 
 /** Saves km or miles, or time or distance first: whichever one of the two the form sends. */
 export async function savePrefs(form: FormData): Promise<void> {
-  await verifySession();
+  const user = await verifySession();
   const units = form.get("units");
   const measure = form.get("measure");
-  let body: { units: Units } | { measure: Measure };
-  if (UNITS.includes(units as Units)) body = { units: units as Units };
-  else if (MEASURES.includes(measure as Measure)) body = { measure: measure as Measure };
+  let changes: { units: Units } | { measure: Measure };
+  if (UNITS.includes(units as Units)) changes = { units: units as Units };
+  else if (MEASURES.includes(measure as Measure)) changes = { measure: measure as Measure };
   else return;
-  await (await auth()).api.updateUser({ body, headers: await headers() });
+  await saveAccount(user.id, changes);
   refresh();
 }

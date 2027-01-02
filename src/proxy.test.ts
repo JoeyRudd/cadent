@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch as matches } from "next/experimental/testing/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { config, proxy } from "./proxy";
 
@@ -27,5 +27,17 @@ describe("proxy", () => {
     expect(proxy(new NextRequest("https://box.example/week?a=1"))?.headers.get("location")).toBe("https://box.example/login?next=%2Fweek%3Fa%3D1");
     expect(proxy(signedIn("/week"))).toBeUndefined();
     expect(runs("/login")).toBe(false);
+  });
+
+  describe("with Cloudflare Access on", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("leaves a visitor through Cloudflare to verifySession, and asks anyone else for a cookie", () => {
+      vi.stubEnv("CADENT_ACCESS_TEAM_DOMAIN", "cadent-test.cloudflareaccess.com");
+      vi.stubEnv("CADENT_ACCESS_AUD", "test-audience");
+      expect(proxy(new NextRequest("https://box.example/week", { headers: { "cf-ray": "1" } }))).toBeUndefined();
+      expect(proxy(new NextRequest("https://box.example/week"))?.status).toBe(307);
+      expect(proxy(new NextRequest("https://box.example/mcp/x", { headers: { "cf-ray": "1" } }))?.status).toBe(404);
+    });
   });
 });

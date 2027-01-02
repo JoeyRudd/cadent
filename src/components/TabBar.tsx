@@ -141,7 +141,7 @@ function scrollToPlace(top: number, setWaiting: (waiting: boolean) => void): (()
 
 function Tabs({ active, onTab }: { active?: string; onTab?: (href: string) => void }) {
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 bg-surface pb-safe">
+    <nav aria-label="Main" className="stays-put fixed inset-x-0 bottom-0 z-10 bg-surface pb-safe">
       <ul className="mx-auto flex h-20 max-w-md items-center px-4">
         {TABS.map((tab) => (
           <li key={tab.href} className="flex-1">

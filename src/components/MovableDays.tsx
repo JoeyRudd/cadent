@@ -21,10 +21,13 @@ type Drag = { from: string; li: HTMLElement; startY: number; scrollY: number; mo
  */
 export function MovableDays({
   action,
+  onMove,
   disabled,
   children,
 }: {
   action: (from: string, to: string) => Promise<MoveResult>;
+  /** Shows the move at once, inside the transition that saves it. */
+  onMove: (from: string, to: string) => void;
   disabled?: boolean;
   children: ReactNode;
 }) {
@@ -36,12 +39,13 @@ export function MovableDays({
   const [pending, start] = useTransition();
 
   function onPointerDown(e: PointerEvent) {
+    // A finger's drag ends without a click, so it isn't left to swallow the next tap.
+    dragged.current = false;
     const grip = (e.target as Element).closest<HTMLElement>("[data-drag]");
     const li = grip?.closest<HTMLElement>("li[data-date]");
     if (!grip || !li || pending || disabled || e.button !== 0) return;
     grip.setPointerCapture(e.pointerId);
     drag.current = { from: grip.dataset.drag!, li, startY: e.clientY, scrollY: window.scrollY, moved: false };
-    dragged.current = false;
   }
 
   function onPointerMove(e: PointerEvent) {
@@ -79,7 +83,11 @@ export function MovableDays({
     if (!d.moved) return;
     dragged.current = true;
     const to = d.over?.dataset.date;
-    if (drop && to) start(async () => setResult(await action(d.from, to)));
+    if (!drop || !to) return;
+    start(async () => {
+      onMove(d.from, to);
+      setResult(await action(d.from, to));
+    });
   }
 
   return (
@@ -97,7 +105,7 @@ export function MovableDays({
           e.stopPropagation();
         }}
         aria-busy={pending}
-        className={`-mx-3 mt-2 transition-opacity ${pending ? "opacity-60" : ""}`}
+        className="-mx-3 mt-2"
       >
         {children}
       </ol>

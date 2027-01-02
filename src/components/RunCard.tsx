@@ -4,11 +4,11 @@ import type { ReactNode } from "react";
 import { HeroFigure } from "@/components/Hero";
 import { PRIMARY_BUTTON, RAISED_BUTTON } from "@/components/iconButton";
 import { StatusWord } from "@/components/StatusWord";
-import { amount, GOAL_PACE } from "@/components/WorkoutBlocks";
+import { amount, GOAL_PACE, recovery } from "@/components/WorkoutBlocks";
 import {
+  blockLabel,
   changedNote,
   distance,
-  duration,
   extraLabel,
   headline,
   mainSet,
@@ -23,6 +23,7 @@ import {
   type Prefs,
   type Units,
 } from "@/lib/format";
+import { DEEPER } from "@/lib/navigation";
 import { goalPace, type Lift, type Plan, type Run } from "@/lib/plan";
 import type { WeekDay } from "@/lib/week";
 
@@ -58,12 +59,12 @@ export function RunCard({
   return (
     <HeroFigure title={runLabel(run)} aside={done && <StatusWord status={done.status} />} value={value} unit={unit} backup={backup} line={key} details={details}>
       <div className="flex gap-2.5">
-        <Link href={`/run/${run.date}`} className={`flex flex-1 items-center justify-center ${PRIMARY_BUTTON}`}>
+        <Link href={`/run/${run.date}`} transitionTypes={DEEPER} className={`flex flex-1 items-center justify-center ${PRIMARY_BUTTON}`}>
           {done ? "See your run" : "Session details"}
         </Link>
         {/* One tap to the edit sheet: a run still to do can change length, or move unless Cadent lined it up itself. */}
         {!done && (
-          <Link href={`/run/${run.date}#edit`} className={RAISED_BUTTON}>
+          <Link href={`/run/${run.date}#edit`} transitionTypes={DEEPER} className={RAISED_BUTTON}>
             Edit
           </Link>
         )}
@@ -78,15 +79,16 @@ export function toHold(run: Run, plan: Plan, units: Units): { key?: string; note
   const extras = (run.extras ?? []).map((extra) => `Then ${extraLabel(extra).toLowerCase()}`);
   const main = mainSet(run);
   if (main) {
+    const between = recovery(main, units);
     const pace = main.pace_s_per_km ?? run.pace_s_per_km ?? (GOAL_PACE.test(main.label) ? goalPace(plan) : undefined);
     const hold = [
       main.hr_ceiling && `under ${main.hr_ceiling} bpm`,
-      main.recovery_s && `${duration(main.recovery_s)} jog between`,
+      between && `${between} jog between`,
     ].filter(Boolean);
     // What comes before the main set, in the plan's words: "Warm-up and drills first".
     const before = run.blocks!.slice(0, run.blocks!.indexOf(main)).map((block) => block.label.toLowerCase());
     return {
-      key: `${amount(main, units)}${pace ? ` at ${paceTarget(pace, units)}` : ""}`,
+      key: main.steps ? blockLabel({ ...main, recovery_s: undefined, recovery_m: undefined }, units).detail : `${amount(main, units)}${pace ? ` at ${paceTarget(pace, units)}` : ""}`,
       notes: [hold.join(", "), before.length > 0 && `${new Intl.ListFormat("en-US").format(before)} first`, ...extras]
         .filter((note): note is string => !!note)
         .map((note) => note.charAt(0).toUpperCase() + note.slice(1)),

@@ -3,7 +3,7 @@
 // the database parts.
 
 import { activitiesBetween, dbPath, readTable, writeTable, type Activity } from "./activities";
-import { checkPlan, historyRange } from "./check";
+import { checkPlan, historyRange, newFindings } from "./check";
 import type { Finding } from "./rules";
 import { km, shortDayLabel } from "./format";
 import { savedLiftDays, withLifts } from "./lifts";
@@ -46,6 +46,7 @@ export function withChanges(plan: Plan, changes: Changes): Plan {
 function changed(run: Run, distance_m: number): Run {
   const planned = run.planned_distance_m ?? run.distance_m;
   const result: Run = { ...run, distance_m, planned_distance_m: planned };
+  if (planned === distance_m) delete result.planned_distance_m;
   if (run.duration_s !== undefined) result.duration_s = Math.round((run.duration_s * distance_m) / run.distance_m);
   return result;
 }
@@ -57,7 +58,7 @@ export type ChangeResult = { error: string } | { warnings: string[] };
  * Checks setting the run planned on `planned`, and now on `day` (another day once it's moved), to
  * `distance_m` against the safety rules: the change is refused when it adds an error-level finding the
  * plan didn't already have, or lengthens a run that already has one. `activities` are Garmin's runs for
- * the rules' history (check.ts).
+ * the rules' history (check.ts). `after` is the plan once changed, when more changes than the distance.
  */
 export function checkChange(
   changed: Plan,
@@ -67,19 +68,16 @@ export function checkChange(
   today: string,
   day = planned,
   from = today,
+  after = withChanges(changed, { [planned]: distance_m }),
 ): ChangeResult {
   const run = runOn(changed, planned);
   if (!run) return { error: "There's no run planned on that day." };
   if (day < today) return { error: "That run is in the past." };
   const bad = lengthError(distance_m);
   if (bad) return { error: bad };
-  const key = (f: { code: string; day: string }) => `${f.code} ${f.day}`;
-  const before = new Set(checkPlan(changed, activities, today, from).filter((f) => f.severity === "error").map(key));
-  const after = checkPlan(withChanges(changed, { [planned]: distance_m }), activities, today, from);
-  const longer = distance_m > run.distance_m;
-  const added = after.find((f) => f.severity === "error" && (!before.has(key(f)) || (longer && f.day === planned)));
-  if (added) return { error: added.message };
-  return { warnings: after.filter((f) => f.day === planned).map((f) => f.message) };
+  const added = newFindings(changed, after, activities, today, from).find((f) => f.severity === "error");
+  if (added) return { error: added.day === planned ? added.message : `${shortDayLabel(added.day)}: ${added.message}` };
+  return { warnings: checkPlan(after, activities, today, from).filter((f) => f.day === planned).map((f) => f.message) };
 }
 
 /** How far over the cap in checkDone still passes, so a length that reads the same as what was run is allowed. */
@@ -90,7 +88,7 @@ const ROUNDING_M = 100;
  * rules, unless the plan has the run on a later day: they'd count it there, where nothing that long was run.
  * Never refused for a safety rule, since it's been run, but says what the rules newly make of the plan.
  */
-function checkDone(current: { plan: Plan; history: Activity[]; from: string }, run: Run, ran: Activity[], distance_m: number, today: string): ChangeResult {
+function checkDone(current: Rules, run: Run, ran: Activity[], distance_m: number, today: string, after: Plan): ChangeResult {
   const bad = lengthError(distance_m);
   if (bad) return { error: bad };
   const planned = run.planned_date ?? run.date;
@@ -100,14 +98,17 @@ function checkDone(current: { plan: Plan; history: Activity[]; from: string }, r
   const errors = (plan: Plan) => checkPlan(plan, current.history, today, current.from).filter((f) => f.severity === "error");
   const before = new Set(errors(current.plan).map((f) => f.day));
   return {
-    warnings: errors(withChanges(current.plan, { [planned]: distance_m }))
+    warnings: errors(after)
       .filter((f) => !before.has(f.day))
       .map((f) => `${shortDayLabel(f.day)}: ${f.message}`),
   };
 }
 
+/** What the safety rules check a change against: see changedPlan. */
+export type Rules = { plan: Plan; history: Activity[]; from: string; synced?: string };
+
 /**
- * The user's plan with the runs added and deleted, saved changes and lift days but not the moves, the Garmin runs before `from` (from
+ * The user's plan with the runs added, edited and deleted, saved changes and lift days but not the moves, the Garmin runs before `from` (from
  * 30 days before the plan), `from`, the first day counted as planned (countedFrom in sync.ts), and when Garmin
  * last synced:
  * what the safety rules check, since they look at the plan's own days (the Plan check page, Claude's
@@ -118,7 +119,7 @@ export function changedPlan(
   userId: string,
   today: string,
   file = dbPath(),
-): { plan: Plan; history: Activity[]; from: string; synced?: string } | undefined {
+): Rules | undefined {
   const written = getPlan(userId, file);
   if (!written) return undefined;
   const changed = withLifts(
@@ -138,6 +139,31 @@ export function planFindings(userId: string, today: string, file = dbPath()): Fi
 }
 
 /**
+ * Checks making the run planned on `planned` (now on `day`) `distance_m` long, `after` being the plan with that
+ * done: by the safety rules for a run to come, or by checkDone's limits for one already done.
+ */
+export function checkRun(
+  userId: string,
+  current: Rules,
+  planned: string,
+  distance_m: number,
+  today: string,
+  day: string,
+  file: string,
+  after = withChanges(current.plan, { [planned]: distance_m }),
+): ChangeResult {
+  const run = runOn(currentPlan(userId, today, file) ?? current.plan, day);
+  const ran = activitiesBetween(userId, day, day, file).filter(isRun);
+  const sum = (of: "distance_m" | "duration_s") => ran.reduce((total, a) => total + a[of], 0);
+  const same = run && (run.planned_date ?? day) === planned && ran.length > 0;
+  // One only part run today can still be made longer, so the rules check that as for any run to come.
+  const underWay = same && statusOf([run], { distance_m: sum("distance_m"), duration_s: sum("duration_s") }, day, today) === "upcoming";
+  return same && !(underWay && distance_m > run.distance_m)
+    ? checkDone(current, run, ran, distance_m, today, after)
+    : checkChange(current.plan, current.history, planned, distance_m, today, day, current.from, after);
+}
+
+/**
  * Sets the run planned on `planned` (now on `day`) to `distance_m` if checkChange allows it, or with no distance
  * puts it back to the plan's. A run already done can be shortened freely, but be no longer than was run or planned:
  * the rules may still count it as planned, so a longer one would raise the limit on the long runs to come.
@@ -151,24 +177,20 @@ export function tryChange(
   file = dbPath(),
 ): ChangeResult {
   if (distance_m === undefined) {
-    saveChange(userId, planned, undefined, file);
+    // Steps the runner edited stay (resetRun in editworkout.ts puts those back), at the plan's own distance.
+    const edited = savedRunDays(userId, file)[planned];
+    const own = edited?.edited ? ownDistance(getPlan(userId, file), planned) : undefined;
+    saveChange(userId, planned, own === edited?.distance_m ? undefined : own, file);
     return { warnings: [] };
   }
   const current = changedPlan(userId, today, file);
   if (!current) return { error: NO_PLAN };
-  const run = runOn(currentPlan(userId, today, file) ?? current.plan, day);
-  const ran = activitiesBetween(userId, day, day, file).filter(isRun);
-  const sum = (of: "distance_m" | "duration_s") => ran.reduce((total, a) => total + a[of], 0);
-  const same = run && (run.planned_date ?? day) === planned && ran.length > 0;
-  // One only part run today can still be made longer, so the rules check that as for any run to come.
-  const underWay = same && statusOf([run], { distance_m: sum("distance_m"), duration_s: sum("duration_s") }, day, today) === "upcoming";
-  const result =
-    same && !(underWay && distance_m > run.distance_m)
-      ? checkDone(current, run, ran, distance_m, today)
-      : checkChange(current.plan, current.history, planned, distance_m, today, day, current.from);
+  const result = checkRun(userId, current, planned, distance_m, today, day, file);
   if (!("error" in result)) saveChange(userId, planned, distance_m, file);
   return result;
 }
+
+const ownDistance = (written: Plan | undefined, day: string) => written && runOn(written, day)?.distance_m;
 
 /** Every change the user saved. A missing file or table means nothing has changed. */
 export function savedChanges(userId: string, file = dbPath()): Changes {

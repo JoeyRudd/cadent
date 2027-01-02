@@ -78,6 +78,11 @@
   }
 }
 
+/* Drawn apart from the pages while they slide past, so the tab bar doesn't move. */
+@utility stays-put {
+  view-transition-name: stays-put;
+}
+
 @utility bottom-tabbar {
   bottom: calc(5rem + env(safe-area-inset-bottom));
 }
@@ -127,6 +132,11 @@ html {
   -webkit-touch-callout: none;
 }
 
+/* The page behind an open sheet stays where it is. */
+:root:has(dialog:modal) {
+  overflow: hidden;
+}
+
 a,
 button {
   -webkit-user-select: none;
@@ -138,6 +148,93 @@ body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
+}
+
+/* Page transitions, like an iPhone app's: a page slides in from the right over the one that opened it,
+ * which gives way a little, and back out again. `nav-forward` and `nav-back` are React's (components/Page.tsx);
+ * `history-back` is the browser's own, of the whole page at once (components/BackLink.tsx). */
+@keyframes slide-in {
+  from {
+    translate: 100%;
+  }
+}
+
+@keyframes slide-out {
+  to {
+    translate: 100%;
+  }
+}
+
+@keyframes give-way {
+  to {
+    translate: -30%;
+  }
+}
+
+@keyframes come-back {
+  from {
+    translate: -30%;
+  }
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+/* Only the slides below animate: a change without one is over at once, not blocking taps on the tab bar meanwhile. */
+::view-transition-group(*) {
+  animation: none;
+}
+
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation: none 0.35s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+::view-transition-new(.nav-forward) {
+  animation-name: slide-in;
+}
+
+::view-transition-old(.nav-forward) {
+  animation-name: give-way;
+}
+
+::view-transition-new(.nav-back) {
+  animation-name: come-back;
+}
+
+::view-transition-old(.nav-back) {
+  animation-name: slide-out;
+}
+
+:root:active-view-transition-type(history-back)::view-transition-new(root) {
+  animation-name: come-back;
+}
+
+:root:active-view-transition-type(history-back)::view-transition-old(root) {
+  z-index: 1;
+  animation-name: slide-out;
+}
+
+/* The page that slides stays above the one that gives way, and the tab bar above both. */
+::view-transition-group(.on-top) {
+  z-index: 1;
+}
+
+::view-transition-group(stays-put) {
+  z-index: 2;
+}
+
+::view-transition-old(stays-put) {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 /* The street map's credit, which MapLibre draws, in the app's colours. */

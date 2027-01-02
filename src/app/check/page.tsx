@@ -5,8 +5,9 @@ import { Suspense } from "react";
 import { Chevron } from "@/components/Chevron";
 import { HeroWords } from "@/components/Hero";
 import { FOCUS_RING } from "@/components/iconButton";
+import { LoadingCheck } from "@/components/Loading";
 import { NoPlan } from "@/components/NoPlan";
-import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { Page, Sheet, Top } from "@/components/Page";
 import { changedPlan } from "@/lib/changes";
 import { checkPlan } from "@/lib/check";
 import { ago, dayLabel, shortDate } from "@/lib/format";
@@ -21,11 +22,11 @@ type WeekFindings = { index: number; start: string; findings: Finding[] };
 
 export default function Check({ searchParams }: PageProps<"/check">) {
   return (
-    <main className={PAGE}>
-      <Suspense fallback={<PagePlaceholder />}>
+    <Page>
+      <Suspense fallback={<LoadingCheck />}>
         <Findings searchParams={searchParams} />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 

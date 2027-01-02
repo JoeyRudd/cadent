@@ -3,8 +3,9 @@
 import { useRef, useState, useTransition } from "react";
 
 import type { DayResult } from "@/app/week/actions";
+import { BottomSheet, type SheetHandle } from "@/components/BottomSheet";
 import { Segmented } from "@/components/ChoicePicker";
-import { DIALOG, FOCUS_RING, PRIMARY_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
+import { PRIMARY_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
 import { lengthAt, LengthStepper, type Length } from "@/components/LengthStepper";
 import { SavedNotes } from "@/components/SafetyNote";
 import { shortDate, shortDayLabel } from "@/lib/format";
@@ -23,31 +24,23 @@ type Props = {
 
 /** "Add run" for a day with none: opens a sheet to pick its kind and length. */
 export function AddRun(props: Props) {
-  const sheet = useRef<HTMLDialogElement>(null);
+  const sheet = useRef<SheetHandle>(null);
   // Counts the times it's been closed, so the form starts afresh each time it's opened.
   const [closed, setClosed] = useState(0);
-  const title = `add-run-${props.date}`;
 
   return (
     <>
-      <button type="button" aria-label={`Add a run on ${shortDate(props.date)}`} onClick={() => sheet.current?.showModal()} className={`cursor-pointer ${TEXT_BUTTON}`}>
+      <button type="button" aria-label={`Add a run on ${shortDate(props.date)}`} onClick={(e) => sheet.current?.open(e.currentTarget)} className={`cursor-pointer ${TEXT_BUTTON}`}>
         Add run
       </button>
-      <dialog
-        ref={sheet}
-        aria-labelledby={title}
-        // A tap on the backdrop is a tap on the dialog itself, outside its content: that closes it.
-        onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-        onClose={() => setClosed((n) => n + 1)}
-        className={DIALOG}
-      >
-        <AddForm key={closed} {...props} title={title} close={() => sheet.current?.close()} />
-      </dialog>
+      <BottomSheet ref={sheet} title={`Add run, ${shortDayLabel(props.date)}`} closeLabel="Cancel" onClosed={() => setClosed((n) => n + 1)}>
+        <AddForm key={closed} {...props} close={() => sheet.current?.close()} />
+      </BottomSheet>
     </>
   );
 }
 
-function AddForm({ date, choices, action, onResult, title, close }: Props & { title: string; close: () => void }) {
+function AddForm({ date, choices, action, onResult, close }: Props & { close: () => void }) {
   const [type, setType] = useState<AddType>(choices[0].type);
   const [steps, setSteps] = useState(0);
   const [failed, setFailed] = useState<DayResult>();
@@ -64,18 +57,10 @@ function AddForm({ date, choices, action, onResult, title, close }: Props & { ti
   }
 
   return (
-    <div className="flex flex-col gap-5 px-6 pt-4 pb-8">
-      <div className="flex items-center justify-between">
-        <h2 id={title} className="text-lg font-semibold">
-          Add run, {shortDayLabel(date)}
-        </h2>
-        <button type="button" onClick={close} className={`-mr-3 h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-muted ${FOCUS_RING}`}>
-          Cancel
-        </button>
-      </div>
+    <>
       <Segmented
         legend="Kind of run"
-        name={`${title}-type`}
+        name={`add-run-${date}-type`}
         options={choices.map((c) => ({ value: c.type, label: c.label }))}
         value={type}
         onPick={(picked) => {
@@ -93,6 +78,6 @@ function AddForm({ date, choices, action, onResult, title, close }: Props & { ti
       <button type="button" onClick={save} disabled={pending} className={`cursor-pointer ${PRIMARY_BUTTON}`}>
         {pending ? "Adding…" : "Add run"}
       </button>
-    </div>
+    </>
   );
 }

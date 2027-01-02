@@ -101,6 +101,64 @@ describe("matchBlocks", () => {
   });
 });
 
+describe("matchBlocks with repeats of several steps", () => {
+  const recovery = lap(260, 120);
+  const [hard, float] = [lap(600, 180, 170), lap(450, 180, 150)];
+  const repeat: Block = {
+    label: "repeat",
+    reps: 3,
+    steps: [
+      { label: "hard", duration_s: 180, pace_s_per_km: [290, 310] },
+      { label: "steady", duration_s: 180, hr_ceiling: 145 },
+      { label: "recovery", duration_s: 120 },
+    ],
+  };
+  const blocks: Block[] = [{ label: "warm-up", duration_s: 900 }, repeat, { label: "cool-down", duration_s: 600 }];
+  const round = [hard, float, recovery];
+
+  it("gives each step its own laps, and the repeat all but the recoveries", () => {
+    const matched = matchBlocks(blocks, [warmUp, ...round, ...round, ...round, coolDown])!;
+    expect(matched[1].laps.map((l) => l.lap)).toEqual([hard, float, hard, float, hard, float]);
+    expect(matched[1].steps!.map((s) => s.laps.map((l) => l.lap))).toEqual([[hard, hard, hard], [float, float, float], [recovery, recovery, recovery]]);
+    expect(matched[1].laps.slice(0, 2)).toMatchObject([{ pace: "on" }, { hr: "over" }]);
+    expect(repsSummary(matched)).toBe("3 of 6 reps in range");
+    expect(matched[2].laps[0].lap).toBe(coolDown);
+  });
+
+  it("lets the watch leave out the recovery that ends the repeat", () => {
+    const matched = matchBlocks(blocks, [warmUp, ...round, ...round, hard, float, coolDown])!;
+    expect(matched[1].steps![2].laps).toHaveLength(2);
+    expect(matched[2].laps[0].lap).toBe(coolDown);
+  });
+
+  it("doesn't guess when a step is missing or out of place", () => {
+    expect(matchBlocks(blocks, [warmUp, ...round, hard, recovery, ...round, coolDown])).toBeUndefined();
+    expect(matchBlocks(blocks, [warmUp, ...round, ...round, coolDown])).toBeUndefined();
+    expect(matchBlocks(blocks, Array.from({ length: 11 }, () => lap(1000, 390)))).toBeUndefined();
+  });
+
+  it("checks a recovery by distance", () => {
+    const reps: Block[] = [{ label: "reps", reps: 2, distance_m: 1000, recovery_m: 400 }, { label: "cool-down", distance_m: 2000 }];
+    const [rep, jog, down] = [lap(1000, 300), lap(400, 200), lap(2000, 800)];
+    expect(matchBlocks(reps, [rep, jog, rep, down])?.[0].laps).toHaveLength(2);
+    expect(matchBlocks(reps, [rep, lap(1000, 400), rep, down])).toBeUndefined();
+  });
+
+  it("allows a lap-button step a loose estimate, but not any length", () => {
+    const open: Block[] = [{ label: "warm-up", duration_s: 600, lap_button: true }, { label: "tempo", duration_s: 1200 }];
+    const tempoLap = lap(3400, 1200);
+    expect(matchBlocks(open, [lap(2500, 1100), tempoLap])).toBeDefined();
+    expect(matchBlocks(open, [lap(200, 60), tempoLap])).toBeUndefined();
+  });
+
+  it("answers quickly for a plan built to be slow", () => {
+    const many: Block[] = Array.from({ length: 50 }, () => ({ label: "x", reps: 1000, recovery_s: 1 }));
+    expect(matchBlocks(many, Array.from({ length: 300 }, () => lap(10, 1)))).toBeUndefined();
+    const ones: Block[] = Array.from({ length: 50 }, () => ({ label: "x", reps: 1, recovery_s: 1 }));
+    expect(matchBlocks(ones, Array.from({ length: 75 }, () => lap(10, 1)))).toBeUndefined();
+  });
+});
+
 describe("repsSummary", () => {
   it("says nothing when no block has a target", () => {
     const matched = matchBlocks([{ label: "easy", duration_s: 900 }, { label: "strides", reps: 2 }], [warmUp, lap(100, 20), lap(100, 20)]);

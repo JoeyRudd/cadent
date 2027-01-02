@@ -3,6 +3,7 @@
 import { useActionState, useRef, useState } from "react";
 
 import { importPlanFrom, type PlanState } from "@/app/settings/actions";
+import type { SheetHandle } from "@/components/BottomSheet";
 import { FIELD, PRIMARY_BUTTON } from "@/components/iconButton";
 import { SheetRow } from "@/components/SheetRow";
 import { MAX_PLAN_CHARS } from "@/lib/planfile";
@@ -11,7 +12,7 @@ import { MAX_PLAN_CHARS } from "@/lib/planfile";
 // `replacing` once the user has one.
 export function PlanImport({ replacing }: { replacing: boolean }) {
   const [fileError, setFileError] = useState<string>();
-  const sheet = useRef<HTMLDialogElement>(null);
+  const sheet = useRef<SheetHandle>(null);
   const [state, action, pending] = useActionState<PlanState, FormData>(async (prev, form) => {
     setFileError(undefined);
     const next = await importPlanFrom(prev, form);

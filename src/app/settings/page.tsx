@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
@@ -8,13 +9,16 @@ import { ClaudeConnect } from "@/components/ClaudeConnect";
 import { GarminConnect } from "@/components/GarminConnect";
 import { HeroWords } from "@/components/Hero";
 import { FOCUS_RING, RAISED_BUTTON, ROW_LINK } from "@/components/iconButton";
-import { PAGE, PagePlaceholder, Sheet, Top } from "@/components/Page";
+import { LoadingSettings } from "@/components/Loading";
+import { Page, Sheet, Top } from "@/components/Page";
 import { PlanImport } from "@/components/PlanImport";
 import { type Option, SavedSelectRow } from "@/components/SelectRow";
 import { SETTINGS_ROW, SettingsGroup } from "@/components/SettingsGroup";
+import { accessLogout, throughAccess } from "@/lib/access";
 import { planFindings } from "@/lib/changes";
 import { dayLabel } from "@/lib/format";
 import { garminAccount } from "@/lib/garmin";
+import { DEEPER } from "@/lib/navigation";
 import { claudeConnected, connectorUrls } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
 import { getPlan } from "@/lib/plans";
@@ -26,11 +30,11 @@ import { savePrefs, saveTimeZone } from "./actions";
 
 export default function SettingsPage() {
   return (
-    <main className={PAGE}>
-      <Suspense fallback={<PagePlaceholder />}>
+    <Page>
+      <Suspense fallback={<LoadingSettings />}>
         <Settings />
       </Suspense>
-    </main>
+    </Page>
   );
 }
 
@@ -46,7 +50,7 @@ async function Settings() {
       <Sheet className="md:grid-cols-2 md:items-start md:gap-x-12">
         <Connections userId={user.id} />
         <SettingsGroup title="Gear">
-          <Link href="/shoes" className={`${SETTINGS_ROW} ${ROW_LINK}`}>
+          <Link href="/shoes" transitionTypes={DEEPER} className={`${SETTINGS_ROW} ${ROW_LINK}`}>
             <span className="flex-1 font-medium">Shoes</span>
             <ShoeCount userId={user.id} />
             <Chevron />
@@ -60,18 +64,31 @@ async function Settings() {
               <p className="font-medium">{user.name}</p>
               <p className="text-sm text-muted">{user.email}</p>
             </div>
-            <form action={signOut}>
-              <button
-                type="submit"
-                className={`h-11 cursor-pointer rounded-full bg-soft px-5 text-sm font-semibold whitespace-nowrap active:opacity-80 ${FOCUS_RING}`}
-              >
-                Sign out
-              </button>
-            </form>
+            <SignOut />
           </div>
         </section>
       </Sheet>
     </>
+  );
+}
+
+/** Through Cloudflare Access it's Access that has to sign them out, or it would let them straight back in. */
+async function SignOut() {
+  const requestHeaders = await headers();
+  const style = `flex h-11 cursor-pointer items-center rounded-full bg-soft px-5 text-sm font-semibold whitespace-nowrap active:opacity-80 ${FOCUS_RING}`;
+  if (throughAccess(requestHeaders)) {
+    return (
+      <a href={accessLogout(requestHeaders)} className={style}>
+        Sign out
+      </a>
+    );
+  }
+  return (
+    <form action={signOut}>
+      <button type="submit" className={style}>
+        Sign out
+      </button>
+    </form>
   );
 }
 
@@ -98,7 +115,7 @@ function TrainingPlan({ user }: { user: SessionUser }) {
       ]}
     >
       <div className="grid grid-cols-2 gap-2.5">
-        <Link href="/check?from=settings" className={RAISED_BUTTON}>
+        <Link href="/check?from=settings" transitionTypes={DEEPER} className={RAISED_BUTTON}>
           Plan check
         </Link>
         <PlanImport replacing />

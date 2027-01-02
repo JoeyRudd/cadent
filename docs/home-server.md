@@ -58,7 +58,34 @@ only its own paths.
    With no `--user` the script syncs everyone who has connected Garmin. Cron fires by the host's clock, so set the 6am-to-noon window for the zone you want it in; each person's "today" comes from their own time zone in Settings. On Windows, use Task Scheduler
    with the same `docker compose exec -T ...` command: start at 6am, repeat hourly for 7 hours.
 
-7. **Back up** the database (not between 6am and noon, while a sync may be running):
+7. **Back up every night**, outside the sync window, with cron or launchd. A good job:
+
+   - Takes the snapshot with SQLite's own backup (`backup` in `node:sqlite`, already in the container),
+     because copying the file during a write can give a broken copy. Then runs `PRAGMA integrity_check` on it.
+   - Includes the `garmin-tokens` folder, so a restore doesn't need everyone to reconnect Garmin.
+   - Encrypts to a public key, so the server never holds the key that opens the backups:
+
+     ```bash
+     # Once, on another computer. Copy only backup-cert.pem to the server, and keep a second copy of backup-key.pem.
+     openssl req -x509 -newkey rsa:3072 -nodes -days 36500 -subj "/CN=cadent-backup" -keyout backup-key.pem -out backup-cert.pem
+     # In the job, with the snapshot and tokens in a tar archive:
+     openssl cms -encrypt -binary -aes256 -outform DER -out backup.tar.cms backup-cert.pem < backup.tar
+     ```
+
+   - Keeps the files readable only by you, deletes old ones (30 nights is plenty), and tells you when it
+     fails or the disk is nearly full. A full disk stops the app and the syncs.
+
+   Without the private key a backup can't be opened. A backup on the same machine doesn't survive losing
+   that machine, so keep a copy elsewhere too.
+
+   **Test a restore** into an empty folder, never over the live data:
+
+   ```bash
+   mkdir restore-test && openssl cms -decrypt -binary -inform DER -in backup.tar.cms -inkey backup-key.pem | tar -xf - -C restore-test
+   sqlite3 restore-test/cadent.db 'PRAGMA integrity_check'
+   ```
+
+   For a one-off copy by hand (not while a sync may be running):
 
    ```bash
    docker compose cp cadent:/app/data/cadent.db ./cadent-$(date +%F).db

@@ -4,6 +4,7 @@ import { APIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { throughAccess } from "@/lib/access";
 import { auth } from "@/lib/auth";
 import { clearTries, destination, forgiveTry, recordTry, tooManyTries } from "@/lib/signin";
 
@@ -15,6 +16,8 @@ const MAX_EMAIL = 254;
 export async function signIn(_state: AuthState, form: FormData): Promise<AuthState> {
   const email = String(form.get("email") ?? "").trim();
   const requestHeaders = await headers();
+  // Passwords are for Tailscale only: guessing them must not be possible from the internet.
+  if (throughAccess(requestHeaders)) redirect("/");
   // The last address is the one our own proxy added; any before it came from the client, which can make them up.
   const address = requestHeaders.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
   const keys = [`email:${email.slice(0, MAX_EMAIL).toLowerCase()}`, `address:${address}`];
@@ -39,6 +42,8 @@ export async function signIn(_state: AuthState, form: FormData): Promise<AuthSta
 }
 
 export async function signUp(_state: AuthState, form: FormData): Promise<AuthState> {
+  const requestHeaders = await headers();
+  if (throughAccess(requestHeaders)) redirect("/");
   try {
     await (await auth()).api.signUpEmail({
       body: {
@@ -48,7 +53,7 @@ export async function signUp(_state: AuthState, form: FormData): Promise<AuthSta
         // The browser's own zone; left out (so the default applies) if it didn't send one.
         timeZone: form.get("timeZone")?.toString() || undefined,
       },
-      headers: await headers(),
+      headers: requestHeaders,
     });
   } catch (error) {
     // Better Auth's messages here are written for the person ("Password too short", sign-ups closed).

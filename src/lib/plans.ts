@@ -2,10 +2,13 @@
 // in Settings; the first account starts with the plan the app shipped with (scope.ts). A user on the
 // shipped plan keeps following it: when data/plan.json changes, their plan updates on its own.
 
+import type { DatabaseSync } from "node:sqlite";
+
 import { activitiesBetween, dbPath, readTable, writeTable } from "./activities";
 import { checkPlan, historyRange } from "./check";
-import { runOn, shippedPlan, type Plan } from "./plan";
+import { runOn, shippedPlan, type Plan, type Run } from "./plan";
 import { parsePlan, type PlanResult } from "./planfile";
+import type { RunDays } from "./rundays";
 import { TABLES } from "./scope";
 import { countedFrom, lastSynced } from "./sync";
 
@@ -42,7 +45,7 @@ export function getPlan(userId: string, file = dbPath()): Plan | undefined {
 /**
  * Updates a plan that follows the shipped one to the shipped plan now. Moved runs and lift days stay:
  * they're the runner's own and keyed by day. A distance Claude changed stays only where the run on that
- * day is the same in both plans, since it was checked against the old one. So does a run added or deleted:
+ * day is the same in both plans, since it was checked against the old one. So does a run added, edited or deleted:
  * where the plan itself changed that day, the plan wins.
  */
 function followShipped(userId: string, old: Plan, file: string): void {
@@ -62,8 +65,8 @@ function followShipped(userId: string, old: Plan, file: string): void {
         const edited = db.prepare("SELECT date, run FROM run_days WHERE user_id = ?").all(userId) as { date: string; run: string | null }[];
         for (const { date, run } of edited.filter((d) => !same(d.date))) {
           db.prepare("DELETE FROM run_days WHERE user_id = ? AND date = ?").run(userId, date);
-          // An added run's move was its own: the plan's new run stays where the plan puts it.
-          if (run !== null) db.prepare("DELETE FROM moves WHERE user_id = ? AND from_date = ?").run(userId, date);
+          // An added run's move was its own: the plan's new run stays where the plan puts it. An edited run's was the plan's run's.
+          if (run !== null && !(JSON.parse(run) as Run).edited) db.prepare("DELETE FROM moves WHERE user_id = ? AND from_date = ?").run(userId, date);
         }
         db.exec("COMMIT");
       } catch (error) {
@@ -75,30 +78,108 @@ function followShipped(userId: string, old: Plan, file: string): void {
   );
 }
 
-/**
- * Makes `plan` the user's plan. Runs they moved and distances Claude changed are keyed to the old plan's
- * days, so they're cleared with it, all or nothing. It follows the shipped plan from now on only if it is
- * the shipped plan.
- */
-export function savePlan(userId: string, plan: Plan, file = dbPath()): void {
-  writeTable(
-    [TABLES.plans, TABLES.plan_follows, TABLES.moves, TABLES.changes, TABLES.lift_days, TABLES.run_days, TABLES.run_shoes].join(";\n"),
+/** A plan with everything the user has saved over it, each keyed as its own module keeps it. `picks` are the shoes picked for runs to come, by planned date. */
+export type Layers = {
+  plan: Plan;
+  runDays: RunDays;
+  changes: Record<string, number>;
+  moves: Record<string, string>;
+  liftDays: Record<string, string | null>;
+  picks: Record<string, string | null>;
+  /** Whether it follows the shipped plan. Left out, it does if it is the shipped plan. */
+  follows?: boolean;
+};
+
+const LAYERS = [
+  TABLES.plans,
+  TABLES.plan_follows,
+  TABLES.moves,
+  TABLES.changes,
+  TABLES.lift_days,
+  TABLES.run_days,
+  TABLES.run_shoes,
+  TABLES.previous_plans,
+  TABLES.plan_drafts,
+].join(";\n");
+
+function readLayers(db: DatabaseSync, userId: string): Layers | undefined {
+  /** The user's rows as key → value, or none before the table exists. */
+  const rows = (table: string, key: string, value: string, where = "") => {
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) return {};
+    const found = db.prepare(`SELECT ${key} AS k, ${value} AS v FROM ${table} WHERE user_id = ? ${where}`).all(userId) as { k: string; v: unknown }[];
+    return Object.fromEntries(found.map(({ k, v }) => [k, v]));
+  };
+  const plan = rows("plans", "user_id", "json")[userId];
+  if (typeof plan !== "string") return undefined;
+  const follows = rows("plan_follows", "user_id", "follows")[userId];
+  const runDays = Object.entries(rows("run_days", "date", "run")).map(([date, run]) => [date, typeof run === "string" ? JSON.parse(run) : null]);
+  return {
+    plan: JSON.parse(plan) as Plan,
+    runDays: Object.fromEntries(runDays) as RunDays,
+    changes: rows("changes", "planned_date", "distance_m") as Layers["changes"],
+    moves: rows("moves", "from_date", "to_date") as Layers["moves"],
+    liftDays: rows("lift_days", "date", "name") as Layers["liftDays"],
+    picks: rows("run_shoes", "date", "shoe_id", "AND planned = 1") as Layers["picks"],
+    ...(follows !== undefined && { follows: follows === 1 }),
+  };
+}
+
+/** The user's plan and everything saved over it, brought up to date with the shipped plan first if it follows it. */
+export function savedLayers(userId: string, file = dbPath()): Layers | undefined {
+  return getPlan(userId, file) && readTable("plans", undefined, (db) => readLayers(db, userId), file);
+}
+
+/** The plan the last replacePlan replaced, with everything that was saved over it, and when. */
+export function previousLayers(userId: string, file = dbPath()): { layers: Layers; saved_at: string } | undefined {
+  return readTable(
+    "previous_plans",
+    undefined,
     (db) => {
+      const row = db.prepare("SELECT json, saved_at FROM previous_plans WHERE user_id = ?").get(userId) as { json: string; saved_at: string } | undefined;
+      return row && { layers: JSON.parse(row.json) as Layers, saved_at: row.saved_at };
+    },
+    file,
+  );
+}
+
+/**
+ * Makes `next` the user's plan and everything saved over it, all or nothing, and keeps what it replaces so they
+ * can go back (previousLayers). Shoes worn for runs already done aren't touched. With `dropDraft` the draft
+ * goes too, having become the plan.
+ */
+export function replacePlan(userId: string, next: Layers, file = dbPath(), dropDraft = false): void {
+  writeTable(
+    LAYERS,
+    (db) => {
+      const now = new Date().toISOString();
       db.exec("BEGIN IMMEDIATE");
       try {
-        db.prepare(
-          `INSERT INTO plans (user_id, json, updated_at) VALUES (?, ?, ?)
-           ON CONFLICT(user_id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at`,
-        ).run(userId, JSON.stringify(plan), new Date().toISOString());
-        db.prepare("DELETE FROM moves WHERE user_id = ?").run(userId);
-        db.prepare("DELETE FROM changes WHERE user_id = ?").run(userId);
-        db.prepare("DELETE FROM lift_days WHERE user_id = ?").run(userId);
-        db.prepare("DELETE FROM run_days WHERE user_id = ?").run(userId);
+        const old = readLayers(db, userId);
+        // The same again, as when an import is sent twice, leaves the one before it to go back to.
+        const parts = (l: Layers) => JSON.stringify([l.plan, l.runDays, l.changes, l.moves, l.liftDays, l.picks]);
+        if (old && parts(old) !== parts(next)) {
+          db.prepare("INSERT OR REPLACE INTO previous_plans (user_id, json, saved_at) VALUES (?, ?, ?)").run(userId, JSON.stringify(old), now);
+        }
+        const json = JSON.stringify(next.plan);
+        db.prepare("INSERT OR REPLACE INTO plans (user_id, json, updated_at) VALUES (?, ?, ?)").run(userId, json, now);
+        db.prepare("INSERT OR REPLACE INTO plan_follows (user_id, follows) VALUES (?, ?)").run(userId, (next.follows ?? json === SHIPPED) ? 1 : 0);
+        for (const table of ["moves", "changes", "lift_days", "run_days"]) db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
         // Pairs picked for runs to come; the ones worn for runs already done stay (settleShoes).
         db.prepare("DELETE FROM run_shoes WHERE user_id = ? AND planned = 1").run(userId);
-        db.prepare(
-          "INSERT INTO plan_follows (user_id, follows) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET follows = excluded.follows",
-        ).run(userId, JSON.stringify(plan) === SHIPPED ? 1 : 0);
+        const add = (sql: string, rows: Record<string, string | number | null>) => {
+          for (const [key, value] of Object.entries(rows)) db.prepare(sql).run(userId, key, value, now);
+        };
+        add("INSERT INTO moves (user_id, from_date, to_date, saved_at) VALUES (?, ?, ?, ?)", next.moves);
+        add("INSERT INTO changes (user_id, planned_date, distance_m, saved_at) VALUES (?, ?, ?, ?)", next.changes);
+        add("INSERT INTO lift_days (user_id, date, name, saved_at) VALUES (?, ?, ?, ?)", next.liftDays);
+        add(
+          "INSERT INTO run_days (user_id, date, run, saved_at) VALUES (?, ?, ?, ?)",
+          Object.fromEntries(Object.entries(next.runDays).map(([date, run]) => [date, run && JSON.stringify(run)])),
+        );
+        for (const [date, shoe] of Object.entries(next.picks)) {
+          db.prepare("INSERT INTO run_shoes (user_id, date, planned, shoe_id) VALUES (?, ?, 1, ?)").run(userId, date, shoe);
+        }
+        if (dropDraft) db.prepare("DELETE FROM plan_drafts WHERE user_id = ?").run(userId);
         db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");
@@ -107,6 +188,15 @@ export function savePlan(userId: string, plan: Plan, file = dbPath()): void {
     },
     file,
   );
+}
+
+/**
+ * Makes `plan` the user's plan. Runs they moved and distances they changed are keyed to the old plan's days, so
+ * they're cleared with it. It follows the shipped plan from now on only if it is the shipped plan. A draft is
+ * applied with replacePlan instead, which keeps them (drafts.ts).
+ */
+export function savePlan(userId: string, plan: Plan, file = dbPath()): void {
+  replacePlan(userId, { plan, runDays: {}, changes: {}, moves: {}, liftDays: {}, picks: {} }, file);
 }
 
 /** Checks a plan file's text and, if it's good, makes it the user's plan. Otherwise says what to fix. */

@@ -10,6 +10,7 @@ import { APIError } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { nextCookies } from "better-auth/next-js";
 
+import { accessOn } from "./access";
 import { dbPath } from "./activities";
 import { DEFAULT_PREFS } from "./format";
 import { DEFAULT_TIME_ZONE, isTimeZone } from "./plan";
@@ -19,9 +20,13 @@ export const SIGNUP_CLOSED = "Sign-ups are closed on this Cadent. Ask whoever ru
 
 export const BAD_TIME_ZONE = "That isn't a time zone Cadent knows, like America/Toronto.";
 
-/** Whether anyone may create an account: `open` (CADENT_SIGNUP=open) or only while there's none yet. */
+/**
+ * Whether anyone may create an account with a password: `open` (CADENT_SIGNUP=open) or only while there's none
+ * yet. Never open with Cloudflare Access on: nothing checks the email typed here, so someone could make an
+ * account with a friend's, and still hold its password when the friend arrives through Access.
+ */
 export function signupAllowed(users: number, setting = process.env.CADENT_SIGNUP): boolean {
-  return setting === "open" || users === 0;
+  return (setting === "open" && !accessOn()) || users === 0;
 }
 
 function userCount(db: DatabaseSync): number {
@@ -49,7 +54,8 @@ async function create() {
       user: {
         create: {
           before: async (user) => {
-            if (!signupAllowed(userCount(db))) throw new APIError("FORBIDDEN", { message: SIGNUP_CLOSED });
+            // A verified email comes only from Cloudflare Access (accountFor), whose allowlist already let them in.
+            if (!user.emailVerified && !signupAllowed(userCount(db))) throw new APIError("FORBIDDEN", { message: SIGNUP_CLOSED });
             if (user.timeZone !== undefined && !(typeof user.timeZone === "string" && isTimeZone(user.timeZone))) {
               throw new APIError("BAD_REQUEST", { message: BAD_TIME_ZONE });
             }
@@ -81,6 +87,32 @@ function instance(): Promise<Instance> {
 
 export async function auth() {
   return (await instance()).auth;
+}
+
+/** The columns of Better Auth's `user` table that pages use, as stored. */
+export type Account = { id: string; name: string; email: string; timeZone?: string | null; units?: string | null; measure?: string | null };
+
+/** The account with an email Cloudflare Access verified, ignoring case, made on their first visit. It has no password. */
+export async function accountFor(email: string): Promise<Account> {
+  const { auth, db } = await instance();
+  const find = () =>
+    db
+      .prepare('SELECT id, name, email, timeZone, units, measure FROM "user" WHERE lower(email) = lower(?) ORDER BY createdAt LIMIT 1')
+      .get(email) as Account | undefined;
+  const existing = find();
+  if (existing) return existing;
+  try {
+    await (await auth.$context).internalAdapter.createUser({ email, name: email.split("@")[0], emailVerified: true }, { method: "cloudflare-access" });
+  } catch (error) {
+    // The phone asks for several things at once, so another request may have just made it.
+    if (!find()) throw error;
+  }
+  return find()!;
+}
+
+/** Saves some of a user's own settings. By id, not by session: someone who came through Access has none. */
+export async function saveAccount(userId: string, changes: Partial<Pick<Account, "timeZone" | "units" | "measure">>): Promise<void> {
+  await (await (await auth()).$context).internalAdapter.updateUser(userId, changes);
 }
 
 /** The user's time zone, for callers that have only an id (the Claude connector). */
