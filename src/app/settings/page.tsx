@@ -115,10 +115,15 @@ function TrainingPlan({ user }: { user: SessionUser }) {
       ]}
     >
       <div className="grid grid-cols-2 gap-2.5">
+        <Link href="/plan?from=settings" transitionTypes={DEEPER} className={RAISED_BUTTON}>
+          Edit plan
+        </Link>
         <Link href="/check?from=settings" transitionTypes={DEEPER} className={RAISED_BUTTON}>
           Plan check
         </Link>
-        <PlanImport replacing />
+        <div className="col-span-2">
+          <PlanImport replacing />
+        </div>
       </div>
     </HeroWords>
   );

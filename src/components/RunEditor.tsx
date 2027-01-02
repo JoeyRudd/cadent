@@ -15,16 +15,13 @@ import { StepSheet } from "@/components/StepSheet";
 import { Stepper } from "@/components/Stepper";
 import { blockLabel, dayOfMonth, dist, distance, extraLabel, METRES, runTime, runTypeLabel, shortDate, shortDayLabel, target, weekday, type Prefs } from "@/lib/format";
 import type { EditScope, RunEdit } from "@/lib/editworkout";
-import type { MoveDay } from "@/lib/moves";
+import type { EditDay } from "@/lib/moves";
 import { cameFrom } from "@/lib/navigation";
 import type { Block, RunType } from "@/lib/plan";
 import type { Workout } from "@/lib/planfile";
 import { keepSaved } from "@/lib/savedrun";
 import { addStep, asSteps, NEW_REPEAT, NEW_STEP, plainPace, putStep, sameKey, stepAt, unrolled, withBlocks, without, type StepPath } from "@/lib/stepedit";
 import { stepKind, stepTotals, totalled, type Paces } from "@/lib/steps";
-
-/** A day the run could go to: what's on it now in short ("70", "Race"), and what the safety rules would say about moving there. */
-export type EditDay = MoveDay & { figure?: string; warnings: string[] };
 
 /** What a run's type can be changed to, and what each is for. */
 const TYPES: [RunType, string][] = [
@@ -52,6 +49,8 @@ type Props = {
   back: string;
   /** What the run's page is opened with: "?from=week" or nothing. */
   query: string;
+  /** It's in the plan editor's draft: saving goes back to its week there. */
+  draft?: boolean;
   /** Only its day can change: a skipped run. */
   onlyMoves?: boolean;
   /** A finished run and the race keep their type. */
@@ -87,7 +86,7 @@ export function RunEditor(props: Props) {
   return <Editor key={round} {...props} />;
 }
 
-function Editor({ date, from, paces, prefs, back, query, onlyMoves, keepsType, later = [], move, check, save, add, reset, remove }: Props) {
+function Editor({ date, from, paces, prefs, back, query, draft, onlyMoves, keepsType, later = [], move, check, save, add, reset, remove }: Props) {
   const router = useRouter();
   const isNew = "shapes" in from;
   const [shape, setShape] = useState(0);
@@ -164,16 +163,20 @@ function Editor({ date, from, paces, prefs, back, query, onlyMoves, keepsType, l
     openStep({ path: added.path });
   }
 
+  function leaveTo(page: string) {
+    if (cameFrom(page)) router.back();
+    else router.replace(page);
+  }
+
   /** Saves with `action`, then goes back to the run, which says so and offers to undo it. */
   function finish(message: string, action: () => Promise<SaveResult>, undo = true) {
     startSaving(async () => {
       const result = await action();
       if ("error" in result) return setFailed(result);
+      if (draft) return leaveTo(back);
       // Only what wasn't on this page already.
       keepSaved({ date: result.day, message, warnings: result.warnings.filter((w) => !notes.includes(w)), undo });
-      const page = `/run/${result.day}${query}`;
-      if (cameFrom(page)) router.back();
-      else router.replace(page);
+      leaveTo(`/run/${result.day}${query}`);
     });
   }
 
@@ -321,7 +324,7 @@ function Editor({ date, from, paces, prefs, back, query, onlyMoves, keepsType, l
       <div className="sticky bottom-tabbar z-10 bg-surface">
         <div className="mx-auto flex w-full max-w-md px-6 py-3 md:max-w-xl">
           <button type="button" disabled={pending || !!refused || (!isNew && !changed && !moved)} onClick={onSave} className={`flex-1 cursor-pointer ${PRIMARY_BUTTON}`}>
-            {pending ? "Saving…" : isNew ? "Add run" : onlyMoves ? "Move run" : "Save run"}
+            {pending ? "Saving…" : isNew ? "Add run" : onlyMoves ? "Move run" : draft ? "Save to draft" : "Save run"}
           </button>
         </div>
       </div>

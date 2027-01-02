@@ -3,7 +3,7 @@
 
 import { activitiesBetween, dbPath, readTable, writeTable, type Activity } from "./activities";
 import { savedChanges, withChanges } from "./changes";
-import { runLabel } from "./format";
+import { dist, runLabel, type Prefs } from "./format";
 import { autoLifts, savedLiftDays, withLifts } from "./lifts";
 import { allSessions, isDay, runOn, type Plan, type Run } from "./plan";
 import { getPlan, NO_PLAN } from "./plans";
@@ -159,6 +159,29 @@ export function moveWarnings(moved: Plan, day: string): string[] {
 /** moveWarnings as they would stand once the run on `from` is on `to`, swapped with a run already there: what the edit sheet shows before saving. */
 export function warningsIfMoved(moved: Plan, from: string, to: string): string[] {
   return moveWarnings(withMoves(moved, { [from]: to, ...(runOn(moved, to) && { [to]: from }) }), to);
+}
+
+/** A day the run could go to: what's on it now in short ("70", "Race"), and what the safety rules would say about moving there. */
+export type EditDay = MoveDay & { figure?: string; warnings: string[] };
+
+/** The days the run on `date` can go to, for the run editor: its week and the weeks either side, leaving out weeks over before `first`. `ran` as in moveChoices. */
+export function editDays(moved: Plan, date: string, ran: ReadonlySet<string>, first: string, prefs: Prefs): EditDay[] {
+  return moveChoices(moved, date, ran)
+    .filter((w) => addDays(w.start, 6) >= first)
+    .flatMap((w) => w.days)
+    .map((day) => {
+      const on = runOn(moved, day.date);
+      return {
+        ...day,
+        figure: on && (on.type === "race" ? "Race" : shortAmount(on, prefs)),
+        warnings: day.date === date ? moveWarnings(moved, date) : day.blocked ? [] : warningsIfMoved(moved, date, day.date),
+      };
+    });
+}
+
+/** A run's amount as a bare number: "120" minutes, or "8.0" by distance. */
+function shortAmount(run: Run, { measure, units }: Prefs): string {
+  return measure === "time" && run.duration_s !== undefined ? String(Math.round(run.duration_s / 60)) : dist(run.distance_m, units);
 }
 
 /** The user's plan with the runs they added and deleted, and their saved changes, moves and lift days applied. Undefined before they've imported a plan; a database error throws. */

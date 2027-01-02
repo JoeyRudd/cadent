@@ -5,13 +5,13 @@ import { Suspense } from "react";
 import { LoadingEditor } from "@/components/Loading";
 import { NoPlan } from "@/components/NoPlan";
 import { Page } from "@/components/Page";
-import { RunEditor, type EditDay } from "@/components/RunEditor";
+import { RunEditor } from "@/components/RunEditor";
 import { activitiesBetween } from "@/lib/activities";
 import { checkDelete } from "@/lib/editdays";
 import { editableRun } from "@/lib/editworkout";
-import { dist, shortDayLabel, type Prefs } from "@/lib/format";
-import { canMove, currentPlan, moveChoices, moveWarnings, warningsIfMoved } from "@/lib/moves";
-import { isDay, localDate, runOn, type Run } from "@/lib/plan";
+import { shortDayLabel, type Prefs } from "@/lib/format";
+import { canMove, currentPlan, editDays, type EditDay } from "@/lib/moves";
+import { isDay, localDate, type Run } from "@/lib/plan";
 import { shapes } from "@/lib/rundays";
 import { verifySession } from "@/lib/session";
 import { usualPace } from "@/lib/shoes";
@@ -88,32 +88,14 @@ async function Editor({ params, searchParams }: Pick<PageProps<"/run/[date]/edit
 }
 
 /**
- * The days `run` can go to, for the edit sheet: its week and the weeks either side, leaving out weeks already
- * gone. Moves are saved on top of the plan as the runner placed it, without the runs Cadent lined up, so
- * that's what's checked.
+ * The days `run` can go to. Moves are saved on top of the plan as the runner placed it, without the runs Cadent
+ * lined up, so that's what's checked.
  */
-function moveDays(userId: string, run: Run, today: string, prefs: Prefs): EditDay[] {
-  const { date } = run;
+function moveDays(userId: string, { date }: Run, today: string, prefs: Prefs): EditDay[] {
   const placed = currentPlan(userId);
   const week = placed && weekBounds(placed, date);
   if (!week) return [];
   // Days Garmin recorded a run on: a run there is done, so it can't swap.
   const ran = activitiesBetween(userId, addDays(week.start, -7), addDays(week.end, 7)).filter(isRun);
-  const first = date < today ? date : today;
-  return moveChoices(placed, date, new Set(ran.map((a) => a.date)))
-    .filter((w) => addDays(w.start, 6) >= first)
-    .flatMap((w) => w.days)
-    .map((day) => {
-      const on = runOn(placed, day.date);
-      return {
-        ...day,
-        figure: on && (on.type === "race" ? "Race" : shortAmount(on, prefs)),
-        warnings: day.date === date ? moveWarnings(placed, date) : day.blocked ? [] : warningsIfMoved(placed, date, day.date),
-      };
-    });
-}
-
-/** A run's amount as a bare number: "120" minutes, or "8.0" by distance. */
-function shortAmount(run: Run, { measure, units }: Prefs): string {
-  return measure === "time" && run.duration_s !== undefined ? String(Math.round(run.duration_s / 60)) : dist(run.distance_m, units);
+  return editDays(placed, date, new Set(ran.map((a) => a.date)), date < today ? date : today, prefs);
 }

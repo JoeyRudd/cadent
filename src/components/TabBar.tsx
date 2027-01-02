@@ -67,11 +67,11 @@ function ActiveTabs() {
       </div>
     );
   }
-  // A run belongs to the tab it was opened from; Plan check is reached from Week or Settings, Last night from Today, Shoes from Settings.
+  // A run belongs to the tab it was opened from; Plan check and the plan editor are reached from Week or Settings, Last night from Today, Shoes from Settings.
   if (pathname.startsWith("/run/")) return <Tabs active={from === "week" ? "/week" : "/"} onTab={onTab} />;
   if (pathname === "/shoes") return <Tabs active="/settings" onTab={onTab} />;
   if (pathname === "/night") return <Tabs active="/" onTab={onTab} />;
-  if (pathname === "/check") return <Tabs active={from === "settings" ? "/settings" : "/week"} onTab={onTab} />;
+  if (pathname === "/check" || pathname.startsWith("/plan")) return <Tabs active={from === "settings" ? "/settings" : "/week"} onTab={onTab} />;
   return <Tabs active={pathname} onTab={onTab} />;
 }
 

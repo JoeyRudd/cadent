@@ -5,7 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { deleteRun, moveRunTo, restoreRun, setLiftDay } from "@/app/week/actions";
 import { AskClaude } from "@/components/AskClaude";
 import { Arrow, Chevron } from "@/components/Chevron";
-import { FOCUS_RING, PLAIN_ICON_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
+import { FOCUS_RING, PLAIN_ICON_BUTTON, SECONDARY_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
 import { WeekChart } from "@/components/charts/WeekChart";
 import { HeroFigure, HeroWords } from "@/components/Hero";
 import { LoadingWeek } from "@/components/Loading";
@@ -116,6 +116,9 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
               deleteAction={deleteRun}
               restoreAction={restoreRun}
             />
+            <Link href="/plan" transitionTypes={DEEPER} className={SECONDARY_BUTTON}>
+              Edit plan
+            </Link>
             {connectorUrls() && (
               <AskClaude
                 question={`Using Cadent, look at my training week of ${week.start}. How is it going, and should I change anything in it?`}
@@ -180,7 +183,7 @@ function Summary({
         week.pace_s_per_km !== null && `${paceIn(week.pace_s_per_km, units)} ${perUnit(units)} average`,
         // How a finished week came out, by the distance above.
         week.end < today && weekProgress(week, today, { units, measure: "distance" }),
-        week.cutback && "Cutback week",
+        week.cutback && "Lighter week",
       ]}
     >
       {children}
