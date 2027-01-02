@@ -5,10 +5,8 @@ import { refresh } from "next/cache";
 import { saveAccount } from "@/lib/auth";
 import { connectGarmin, disconnectGarmin, type ConnectState } from "@/lib/garmin";
 import { MEASURES, UNITS, type Measure, type Units } from "@/lib/format";
-import { isTimeZone, localDate } from "@/lib/plan";
-import { importPlan } from "@/lib/plans";
+import { isTimeZone } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
-import { settleShoes } from "@/lib/shoes";
 
 /** Garmin's sign-in codes are six digits; anything else never reaches the script. */
 const CODE = /^\d{6}$/;
@@ -30,29 +28,6 @@ export async function connect(_prev: ConnectState, form: FormData): Promise<Conn
   }
   if (state.connected) refresh();
   return state;
-}
-
-/** What the plan form last did: the name of the plan it saved, or why it couldn't, with the text back so the form can keep it. */
-export type PlanState = { saved?: string; error?: string; text?: string };
-
-/** Imports the user's plan from the form's text (a chosen file is loaded into it by the form). It replaces any plan they had. */
-export async function importPlanFrom(_prev: PlanState, form: FormData): Promise<PlanState> {
-  const user = await verifySession();
-  const source = form.get("plan");
-  if (typeof source !== "string" || source.trim() === "") return { error: "Paste your plan or choose a file." };
-  let result;
-  try {
-    // First, while the old plan still says what kind of run each one was.
-    settleShoes(user.id, localDate(new Date(), user.timeZone));
-    result = importPlan(user.id, source);
-  } catch (error) {
-    console.error("Couldn't save plan", error);
-    return { error: "Couldn't save the plan. Try again in a moment.", text: source };
-  }
-  if ("error" in result) return { error: result.error, text: source };
-  // Outside the try: a saved plan must never report a failure.
-  refresh();
-  return { saved: result.plan.name };
 }
 
 /** Deletes Garmin's saved token. */

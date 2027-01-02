@@ -4,11 +4,14 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import type { SaveResult } from "@/app/run/[date]/actions";
-import { applyDraft, goBack, livePlanId } from "@/lib/drafts";
+import { aiInstructions, exportPlan, fixRequest, importDraft, type Sharing } from "@/lib/aiplan";
+import { applyDraft, createDraft, getDraft, goBack, livePlanId, previousPlan, type Draft, type DraftError } from "@/lib/drafts";
 import type { RunEdit } from "@/lib/editworkout";
 import type { MoveResult } from "@/lib/moves";
+import { buildPlan, type NewPlan } from "@/lib/newplan";
 import { localDate } from "@/lib/plan";
 import { checkEdits, dropDraft, editDraft, undoDraft, type PlanEdit } from "@/lib/planedit";
+import { getPlan } from "@/lib/plans";
 import { verifySession } from "@/lib/session";
 import { mondayOf } from "@/lib/week";
 
@@ -99,11 +102,11 @@ export async function discard(version: string): Promise<{ error: string } | unde
   return result && { error: result.error };
 }
 
-/** Makes the draft the user's plan, if it's still the one they were looking at and breaks no safety rule. `applied` is for goBackToPlan. */
-export async function applyPlan(version: string): Promise<{ error: string } | { warnings: string[]; applied: string }> {
+/** Makes the draft the user's plan, if it's still the one they were looking at and breaks no safety rule. `applied` is for goBackToPlan, and left out for a first plan. */
+export async function applyPlan(version: string): Promise<{ error: string } | { warnings: string[]; applied?: string }> {
   const result = await onDraft((userId, today) => {
     const done = applyDraft(userId, version, today);
-    return "error" in done ? { error: done.error } : { warnings: [], applied: livePlanId(userId, today) };
+    return "error" in done ? { error: done.error } : { warnings: [], applied: previousPlan(userId) && livePlanId(userId, today) };
   });
   return result ?? NOT_SAVED;
 }
@@ -115,4 +118,44 @@ export async function goBackToPlan(applied: string): Promise<{ error: string } |
   );
   if (!result || "error" in result) return result ?? NOT_SAVED;
   return { warnings: result.warnings.map((f) => f.message) };
+}
+
+/** Starts a draft with `make`, in place of the one `version` names, and opens it. */
+async function startWith(version: string | undefined, make: (userId: string, today: string) => Draft | DraftError | { error: string }): Promise<{ error: string; errors?: string[] }> {
+  const result = await onDraft((userId, today): Draft | DraftError | { error: string } =>
+    getDraft(userId, today)?.version === version ? make(userId, today) : { error: "Your draft changed in the meantime. Take another look first." },
+  );
+  if (!result || "error" in result) return result ?? NOT_SAVED;
+  redirect("/plan?from=settings");
+}
+
+/** Starts a draft from the runner's race and typical week. It comes from the browser: newplan.ts and the draft check it. */
+export async function startPlan(version: string | undefined, made: NewPlan): Promise<{ error: string }> {
+  return startWith(version, (userId, today) => {
+    const built = buildPlan(made, getPlan(userId)?.zones ?? {}, today);
+    return "error" in built ? built : createDraft(userId, built.plan, today, true);
+  });
+}
+
+/** Starts a draft from the plan in `source`: an AI's answer or a plan file. `fix` is what to send back to the AI. */
+export async function importDraftFrom(version: string | undefined, source: string): Promise<{ error: string; errors?: string[]; fix?: string }> {
+  let fix: string | undefined;
+  const { error, errors } = await startWith(version, (userId, today) => {
+    const made = importDraft(userId, String(source), today, true);
+    if ("error" in made) fix = fixRequest(made);
+    return made;
+  });
+  return { error, errors, fix };
+}
+
+/** The text to start a chat with any AI with. Only what `sharing` turns on goes beyond the plan and the race. */
+export async function instructionsFor(sharing: Sharing): Promise<string> {
+  const user = await verifySession();
+  return aiInstructions(user.id, localDate(new Date(), user.timeZone), sharing);
+}
+
+/** The user's plan as a plan file's text, for a backup. */
+export async function planText(): Promise<string> {
+  const user = await verifySession();
+  return exportPlan(user.id) ?? "";
 }

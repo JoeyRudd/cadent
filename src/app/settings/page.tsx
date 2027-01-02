@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { AppearancePicker } from "@/components/AppearancePicker";
 import { Chevron } from "@/components/Chevron";
 import { ClaudeConnect } from "@/components/ClaudeConnect";
+import { EarlierPlan } from "@/components/EarlierPlan";
 import { GarminConnect } from "@/components/GarminConnect";
 import { HeroWords } from "@/components/Hero";
 import { FOCUS_RING, RAISED_BUTTON, ROW_LINK } from "@/components/iconButton";
@@ -16,6 +17,7 @@ import { type Option, SavedSelectRow } from "@/components/SelectRow";
 import { SETTINGS_ROW, SettingsGroup } from "@/components/SettingsGroup";
 import { accessLogout, throughAccess } from "@/lib/access";
 import { planFindings } from "@/lib/changes";
+import { getDraft, livePlanId, previousPlan } from "@/lib/drafts";
 import { dayLabel } from "@/lib/format";
 import { garminAccount } from "@/lib/garmin";
 import { DEEPER } from "@/lib/navigation";
@@ -26,6 +28,7 @@ import { type SessionUser, verifySession } from "@/lib/session";
 import { savedShoes } from "@/lib/shoes";
 
 import { signOut } from "../login/actions";
+import { goBackToPlan } from "../plan/actions";
 import { savePrefs, saveTimeZone } from "./actions";
 
 export default function SettingsPage() {
@@ -49,6 +52,7 @@ async function Settings() {
       </Top>
       <Sheet className="md:grid-cols-2 md:items-start md:gap-x-12">
         <Connections userId={user.id} />
+        <Earlier user={user} />
         <SettingsGroup title="Gear">
           <Link href="/shoes" transitionTypes={DEEPER} className={`${SETTINGS_ROW} ${ROW_LINK}`}>
             <span className="flex-1 font-medium">Shoes</span>
@@ -94,10 +98,26 @@ async function SignOut() {
 
 function TrainingPlan({ user }: { user: SessionUser }) {
   const plan = getPlan(user.id);
+  const draft = getDraft(user.id, localDate(new Date(), user.timeZone));
+  const ways = (
+    <>
+      <Link href="/plan/new?from=settings" transitionTypes={DEEPER} className={RAISED_BUTTON}>
+        New plan
+      </Link>
+      <PlanImport draft={draft?.version} hasPlan={plan !== undefined} />
+    </>
+  );
   if (!plan) {
     return (
-      <HeroWords over="Training plan" title="No plan yet" details={["Import one to see today’s run, your week and a safety check."]}>
-        <PlanImport replacing={false} />
+      <HeroWords over="Training plan" title="No plan yet" details={["Build one from your usual week, or import one. Then see today’s run, your week and a safety check."]}>
+        <div className="grid grid-cols-2 gap-2.5">
+          {ways}
+          {draft && (
+            <Link href="/plan?from=settings" transitionTypes={DEEPER} className={`col-span-2 ${RAISED_BUTTON}`}>
+              Open your draft
+            </Link>
+          )}
+        </div>
       </HeroWords>
     );
   }
@@ -121,9 +141,7 @@ function TrainingPlan({ user }: { user: SessionUser }) {
         <Link href="/check?from=settings" transitionTypes={DEEPER} className={RAISED_BUTTON}>
           Plan check
         </Link>
-        <div className="col-span-2">
-          <PlanImport replacing />
-        </div>
+        {ways}
       </div>
     </HeroWords>
   );
@@ -145,6 +163,18 @@ function CheckResult({ user }: { user: SessionUser }) {
   );
 }
 
+/** The plan before this one, when there is one to go back to. */
+function Earlier({ user }: { user: SessionUser }) {
+  const previous = previousPlan(user.id);
+  if (!previous || !getPlan(user.id)) return null;
+  const id = livePlanId(user.id, localDate(new Date(), user.timeZone));
+  return (
+    <SettingsGroup title="Plan">
+      <EarlierPlan name={previous.name} goBack={goBackToPlan.bind(null, id)} />
+    </SettingsGroup>
+  );
+}
+
 function Connections({ userId }: { userId: string }) {
   const garmin = garminAccount(userId);
   let claude = false;
@@ -153,11 +183,13 @@ function Connections({ userId }: { userId: string }) {
   } catch (error) {
     console.error("Couldn't read Claude's connection", error);
   }
+  const mcpUrl = connectorUrls()?.mcp;
   // Keyed so connecting or disconnecting starts each row fresh, its sheet closed.
   return (
     <SettingsGroup title="Connections">
       <GarminConnect key={`garmin ${garmin !== undefined}`} account={garmin} />
-      <ClaudeConnect key={`claude ${claude}`} mcpUrl={connectorUrls()?.mcp} connected={claude} />
+      {/* Off unless whoever hosts Cadent turns it on. */}
+      {(mcpUrl || claude) && <ClaudeConnect key={`claude ${claude}`} mcpUrl={mcpUrl} connected={claude} />}
     </SettingsGroup>
   );
 }

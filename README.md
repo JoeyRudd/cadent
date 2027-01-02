@@ -21,6 +21,8 @@ open it on my phone.
 - **Run detail:** splits, pace against the target range, heart rate, time in zones and laps.
 - **Last night:** sleep, HRV and resting heart rate against what's usual for you.
 - **Plan check:** every planned session tested against the safety rules.
+- **Plan editor:** change any run or week in a draft, then make it your plan. Start from your usual week,
+  or paste a plan from any AI.
 - **Claude connector:** ask Claude about your training, or have it move a run, change a distance or
   import a new plan. Changes that add a safety error are refused.
 

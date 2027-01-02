@@ -67,7 +67,7 @@ export function DraftBar({
     <div className="sticky bottom-tabbar z-10 bg-surface">
       <div className="mx-auto w-full max-w-md space-y-2 px-6 py-3 md:max-w-xl">
         <p role="status" className="text-center text-sm text-muted">
-          {count > 0 ? "Saved as a draft. Your plan hasn't changed yet." : text}
+          {count > 0 ? "Saved as a draft. It isn't your plan yet." : text}
         </p>
         <SavedNotes result={failed} />
         <div className="flex gap-2">
