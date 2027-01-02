@@ -58,7 +58,8 @@ async function Weeks({ searchParams }: Pick<PageProps<"/plan">, "searchParams">)
         metres: runs.reduce((sum, r) => sum + r.distance_m, 0),
         broken: errors.some(within),
         noted: warnings.some(within),
-        changed: diff.weeks.some((d) => d.start === w.start) || diff.days.some((d) => within({ day: d.date })),
+        // All of a first plan is new.
+        changed: draft.live !== undefined && (diff.weeks.some((d) => d.start === w.start) || diff.days.some((d) => within({ day: d.date }))),
       };
     });
   const most = Math.max(1, ...weeks.map((w) => w.metres));

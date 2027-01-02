@@ -15,7 +15,7 @@ const { syncNow } = await import("./actions");
 const { allow, disconnectClaude } = await import("./connect/actions");
 const { addRunFor, checkEditFor, deleteRunFor, resetRunFor, saveCheckInFor, saveEditFor, undoEditFor } = await import("./run/[date]/actions");
 const plan = await import("./plan/actions");
-const { connect, disconnect, importPlanFrom, savePrefs, saveTimeZone } = await import("./settings/actions");
+const { connect, disconnect, savePrefs, saveTimeZone } = await import("./settings/actions");
 const { removeShoe, saveRunShoe, saveShoe, saveUsualShoe, setRetired } = await import("./shoes/actions");
 const { deleteRun, moveRunTo, restoreRun, setLiftDay } = await import("./week/actions");
 
@@ -34,7 +34,6 @@ const GUARDED: Record<string, () => Promise<unknown>> = {
   saveCheckInFor: () => saveCheckInFor("2026-11-03", {}, form),
   connect: () => connect({}, form),
   disconnect: () => disconnect(),
-  importPlanFrom: () => importPlanFrom({}, form),
   saveTimeZone: () => saveTimeZone(form),
   savePrefs: () => savePrefs(form),
   setLiftDay: () => setLiftDay(undefined, form),
@@ -54,6 +53,10 @@ const GUARDED: Record<string, () => Promise<unknown>> = {
   discard: () => plan.discard("v"),
   applyPlan: () => plan.applyPlan("v"),
   goBackToPlan: () => plan.goBackToPlan("id"),
+  startPlan: () => plan.startPlan(undefined, { name: "", race: { date: "", distance_m: 0, goal_time_s: 0 }, week: [], cutbacks: false }),
+  importDraftFrom: () => plan.importDraftFrom(undefined, "{}"),
+  instructionsFor: () => plan.instructionsFor({}),
+  planText: () => plan.planText(),
   saveShoe: () => saveShoe(undefined, form),
   setRetired: () => setRetired("a", true),
   removeShoe: () => removeShoe("a"),

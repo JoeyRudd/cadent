@@ -38,7 +38,7 @@ const NO_WEEK = { error: "That week isn't in the plan any more." };
 const SHORTEST_M = 5000;
 /** How much of each run a lighter week keeps. */
 const LIGHTER = 0.75;
-const MAX_WEEKS = 200;
+export const MAX_WEEKS = 200;
 
 const isRaceDay = (plan: Plan, date: string) => date === plan.race.date && runOn(plan, date)?.type === "race";
 
@@ -73,7 +73,7 @@ export function canRemoveWeek(plan: Plan, start: string, today: string): boolean
 }
 
 /** A run with about a quarter less in it: one repeat fewer when it has enough of them, or else shorter, each of its steps too. */
-function lighter(run: Run, paces: Paces): Run {
+export function lighter(run: Run, paces: Paces): Run {
   if (run.type === "race" || run.type === "shakeout") return run;
   const { distance_m, duration_s } = run;
   const part = Math.max(LIGHTER, SHORTEST_M / distance_m);
