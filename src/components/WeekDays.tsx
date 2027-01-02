@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useOptimistic, useState, useTransition } from "react";
 
 import type { DayResult } from "@/app/week/actions";
-import { AddRun, type AddChoice } from "@/components/AddRun";
 import { Segmented } from "@/components/ChoicePicker";
 import { ROW_LINK, TEXT_BUTTON } from "@/components/iconButton";
 import { MovableDays } from "@/components/MovableDays";
 import { SavedNotes } from "@/components/SafetyNote";
+import { GripDots } from "@/components/StepList";
 import { WeekDayRow } from "@/components/WeekDayRow";
 import { runLabel, shortDate, type Prefs } from "@/lib/format";
 import type { MoveResult } from "@/lib/moves";
@@ -20,7 +20,7 @@ type LiftAction = (prev: DayResult | undefined, form: FormData) => Promise<DayRe
 type RunAction = (date: string) => Promise<DayResult>;
 
 /** One day, its lift's kind, and what can be done about its run; `deleted` is the plan's own run, to put back. */
-export type ShownDay = { day: WeekDay; lift?: string; canMove: boolean; canAdd: boolean; choices: AddChoice[]; canDelete: boolean; deleted?: Run };
+export type ShownDay = { day: WeekDay; lift?: string; canMove: boolean; canAdd: boolean; canDelete: boolean; deleted?: Run };
 
 /** An edit as it's made: a run moved, a day's run deleted or put back, or its lift picked. */
 type Edit = { from: string; to: string } | { date: string; run: "delete" | "restore" } | { date: string; lift: string };
@@ -37,7 +37,6 @@ export function WeekDays({
   names,
   moveAction,
   liftAction,
-  addAction,
   deleteAction,
   restoreAction,
 }: {
@@ -47,7 +46,6 @@ export function WeekDays({
   names: readonly string[];
   moveAction: (from: string, to: string) => Promise<MoveResult>;
   liftAction: LiftAction;
-  addAction: (date: string, type: string, distance_m: number) => Promise<DayResult>;
   deleteAction: RunAction;
   restoreAction: RunAction;
 }) {
@@ -94,7 +92,11 @@ export function WeekDays({
                 {/* Lined up with the row's words, past the day's name. */}
                 <div className="-mt-2 ml-14 flex flex-wrap empty:hidden">
                   {d.canDelete && <RunButton label="Delete run" date={day.date} action={deleteAction} onPress={() => show({ date: day.date, run: "delete" })} onResult={savedOn(day.date)} />}
-                  {d.canAdd && <AddRun date={day.date} choices={d.choices} action={addAction} onResult={savedOn(day.date)} />}
+                  {d.canAdd && (
+                    <Link href={`/run/${day.date}/edit?from=week`} transitionTypes={DEEPER} aria-label={`Add a run on ${shortDate(day.date)}`} className={TEXT_BUTTON}>
+                      Add run
+                    </Link>
+                  )}
                   {d.deleted && <RunButton label={`Put back ${runLabel(d.deleted).toLowerCase()}`} date={day.date} action={restoreAction} onPress={() => show({ date: day.date, run: "restore" })} onResult={savedOn(day.date)} />}
                 </div>
                 <LiftPicker date={day.date} lift={d.lift} names={names} action={liftAction} onPress={(lift) => show({ date: day.date, lift })} onResult={savedOn(day.date)} />
@@ -147,20 +149,13 @@ function withRuns(d: ShownDay, runs: Run[], today: string, other?: ShownDay): Sh
 function Grip({ date }: { date: string }) {
   return (
     <Link
-      href={`/run/${date}?from=week#edit`}
+      href={`/run/${date}/edit?from=week#move`}
       transitionTypes={DEEPER}
       data-drag={date}
       aria-label={`Move the run on ${shortDate(date)}`}
       className={`flex w-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-card text-quiet active:cursor-grabbing ${ROW_LINK}`}
     >
-      <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="currentColor">
-        <circle cx="9" cy="6" r="1.6" />
-        <circle cx="15" cy="6" r="1.6" />
-        <circle cx="9" cy="12" r="1.6" />
-        <circle cx="15" cy="12" r="1.6" />
-        <circle cx="9" cy="18" r="1.6" />
-        <circle cx="15" cy="18" r="1.6" />
-      </svg>
+      <GripDots />
     </Link>
   );
 }

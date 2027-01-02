@@ -8,7 +8,7 @@ import { canDelete, currentPlan, savedPlan, savedWarnings } from "./moves";
 import { allSessions, isDay, runOn, type Plan, type Run } from "./plan";
 import { parseWorkout } from "./planfile";
 import { getPlan, NO_PLAN } from "./plans";
-import { ADD_TYPES, newRun, savedRunDays, saveRunDay, withRunDays, type AddType } from "./rundays";
+import { savedRunDays, saveRunDay, withRunDays } from "./rundays";
 import type { Finding } from "./rules";
 import { usualPace } from "./shoes";
 import { noLength, pacesFor, totalled, unsizedStep } from "./steps";
@@ -23,15 +23,10 @@ function withRun(plan: Plan, run: Run): Plan {
 }
 
 /**
- * Adds a `type` run of `distance_m` to `date`, a day from today on with no run. Refused, like a longer run
- * (changes.ts), when it breaks a safety rule. The fields come from the client, so they're checked here.
+ * Adds a run built in the workout editor to `date`, a day from today on with no run: any type but a race, its
+ * distance worked out from its steps. Refused, like a longer run (changes.ts), when it breaks a safety rule.
+ * The fields come from the client, so they're checked here.
  */
-export function tryAddRun(userId: string, date: string, type: string, distance_m: number, today: string, file = dbPath()): ChangeResult {
-  if (!(ADD_TYPES as readonly string[]).includes(type)) return { error: "Pick a kind of run." };
-  return addRun(userId, date, (shown) => newRun(shown, type as AddType, date, distance_m), today, file);
-}
-
-/** tryAddRun for a run built in the workout editor: any type but a race, its distance worked out from its steps. */
 export function tryAddWorkout(userId: string, date: string, value: unknown, today: string, file = dbPath()): ChangeResult {
   const parsed = parseWorkout(value);
   if ("error" in parsed) return parsed;
@@ -108,7 +103,7 @@ export function checkDelete(userId: string, date: string, today: string, file = 
 /** Deletes the run now on `date`. One the plan wrote can be put back (putBackRun). */
 export function tryDeleteRun(userId: string, date: string, today: string, file = dbPath()): ChangeResult {
   const written = getPlan(userId, file);
-  // As in tryAddRun: a read error fails here instead of being checked against the plan as written.
+  // As in tryAddWorkout: a read error fails here instead of being checked against the plan as written.
   if (!written || !savedPlan(userId, file)) return { error: NO_PLAN };
   const result = checkDelete(userId, date, today, file);
   if ("error" in result) return result;

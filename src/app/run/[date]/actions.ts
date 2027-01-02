@@ -3,10 +3,10 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { tryChange, type ChangeResult } from "@/lib/changes";
+import type { ChangeResult } from "@/lib/changes";
 import { parseCheckIn, saveCheckIn, type CheckInState } from "@/lib/checkins";
-import { tryDeleteRun } from "@/lib/editdays";
-import { tryMove, type MoveResult } from "@/lib/moves";
+import { tryAddWorkout, tryDeleteRun } from "@/lib/editdays";
+import { checkEditRun, resetRun, trySaveRun, undoEdit, type EditScope, type RunEdit } from "@/lib/editworkout";
 import { localDate } from "@/lib/plan";
 import { verifySession } from "@/lib/session";
 import { mondayOf } from "@/lib/week";
@@ -27,57 +27,69 @@ export async function saveCheckInFor(date: string, _prev: CheckInState, form: Fo
   return { saved: checkIn };
 }
 
-/** What saving the edit sheet did: why it couldn't, or the safety rules' notes, and the run's new day once it's on another. */
-export type SaveResult = { error: string } | { warnings: string[]; movedTo?: string };
+/** Why an edit couldn't be saved, or the day the run is on now and the safety rules' notes. */
+export type SaveResult = { error: string } | { day: string; warnings: string[] };
 
-/**
- * Saves the edit sheet for the run planned on `planned`, now on `day`: its length from the form's `distance_m`
- * (or with `reset` the plan's own), then its day from `to`. Either can be left out. The safety rules can refuse
- * the length (changes.ts), and then the run doesn't move either. With nothing to say about it, a moved run
- * opens on its new day.
- */
-export async function saveRunFor(day: string, planned: string, _prev: SaveResult | undefined, form: FormData): Promise<SaveResult> {
+const NOT_SAVED = { error: "Couldn't save. Try again in a moment." };
+
+/** What saving the workout would do, for the editor's notes as you go. Saves nothing. */
+export async function checkEditFor(date: string, workout: unknown, scope: EditScope): Promise<{ error: string } | { warnings: string[] }> {
   const user = await verifySession();
-  const warnings: string[] = [];
-  const to = form.get("to")?.toString();
-
-  if (form.has("distance_m") || form.has("reset")) {
-    const distance_m = form.has("reset") ? undefined : Number(form.get("distance_m"));
-    let result: ChangeResult;
-    try {
-      result = tryChange(user.id, planned, distance_m, localDate(new Date(), user.timeZone), day);
-    } catch (error) {
-      console.error("Couldn't change run", error);
-      return { error: "Couldn't save. Try again in a moment." };
-    }
-    if ("error" in result) return result;
-    warnings.push(...result.warnings);
-  }
-
-  if (to === undefined) {
-    // Outside the try: a saved change must never report a failure.
-    refresh();
-    return { warnings };
-  }
-
-  let result: MoveResult;
   try {
-    result = tryMove(user.id, day, to);
+    const result = checkEditRun(user.id, date, workout, scope, localDate(new Date(), user.timeZone));
+    return "error" in result ? result : { warnings: result.warnings };
   } catch (error) {
-    console.error("Couldn't move run", error);
-    result = { error: "Couldn't move the run. Try again in a moment." };
+    console.error("Couldn't check edit", error);
+    // Only the preview: saving checks again.
+    return { warnings: [] };
   }
-  if ("error" in result) {
-    // The length, saved above, stands: the page behind the sheet should show it.
-    refresh();
-    return result;
-  }
-  // The rest-day notes were on the sheet before saving; the length's weren't, so they're shown before leaving.
-  if (warnings.length === 0) redirect(`/run/${to}`);
-  return { warnings, movedTo: to };
 }
 
-/** Deletes the run now on `date` and opens its week. The sheet showed the safety rules' notes before asking. */
+/** Saves the editor's changes to the run now on `date`: its workout, its day, or both or neither. */
+export async function saveEditFor(date: string, edit: RunEdit): Promise<SaveResult> {
+  return editRun((userId, today) => trySaveRun(userId, date, edit, today));
+}
+
+/** Adds the editor's new run to `date`. */
+export async function addRunFor(date: string, workout: unknown): Promise<SaveResult> {
+  return editRun((userId, today) => {
+    const result = tryAddWorkout(userId, date, workout, today);
+    return "error" in result ? result : { day: date, ...result };
+  });
+}
+
+/** Puts the run now on `date` back to the plan's workout and length. */
+export async function resetRunFor(date: string): Promise<SaveResult> {
+  return editRun((userId, today) => {
+    const result = resetRun(userId, date, today);
+    return "error" in result ? result : { day: date, ...result };
+  });
+}
+
+/** Undoes the last save or reset, and says which day the run is back on. */
+export async function undoEditFor(): Promise<SaveResult> {
+  return editRun((userId) => {
+    const result = undoEdit(userId);
+    return "error" in result ? result : { ...result, warnings: [] };
+  });
+}
+
+/** Runs `edit` with the user and their today, then refreshes the pages if it saved. */
+async function editRun(edit: (userId: string, today: string) => SaveResult): Promise<SaveResult> {
+  const user = await verifySession();
+  let result: SaveResult;
+  try {
+    result = edit(user.id, localDate(new Date(), user.timeZone));
+  } catch (error) {
+    console.error("Couldn't edit run", error);
+    return NOT_SAVED;
+  }
+  // Outside the try: a saved edit must never report a failure.
+  if ("day" in result) refresh();
+  return result;
+}
+
+/** Deletes the run now on `date` and opens its week. The editor showed the safety rules' notes before asking. */
 export async function deleteRunFor(date: string): Promise<{ error: string }> {
   const user = await verifySession();
   let result: ChangeResult;
@@ -88,5 +100,7 @@ export async function deleteRunFor(date: string): Promise<{ error: string }> {
     return { error: "Couldn't delete the run. Try again in a moment." };
   }
   if ("error" in result) return result;
+  // So the phone drops the deleted run's own pages: a new run can be added there.
+  refresh();
   redirect(`/week?start=${mondayOf(date)}`);
 }

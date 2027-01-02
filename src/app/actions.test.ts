@@ -13,10 +13,10 @@ vi.mock("next/cache", () => ({ refresh: () => {} }));
 
 const { syncNow } = await import("./actions");
 const { allow, disconnectClaude } = await import("./connect/actions");
-const { deleteRunFor, saveCheckInFor, saveRunFor } = await import("./run/[date]/actions");
+const { addRunFor, checkEditFor, deleteRunFor, resetRunFor, saveCheckInFor, saveEditFor, undoEditFor } = await import("./run/[date]/actions");
 const { connect, disconnect, importPlanFrom, savePrefs, saveTimeZone } = await import("./settings/actions");
 const { removeShoe, saveRunShoe, saveShoe, saveUsualShoe, setRetired } = await import("./shoes/actions");
-const { addRun, deleteRun, moveRunTo, restoreRun, setLiftDay } = await import("./week/actions");
+const { deleteRun, moveRunTo, restoreRun, setLiftDay } = await import("./week/actions");
 
 const form = new FormData();
 
@@ -25,7 +25,11 @@ const GUARDED: Record<string, () => Promise<unknown>> = {
   syncNow: () => syncNow(),
   allow: () => allow({}),
   disconnectClaude: () => disconnectClaude(),
-  saveRunFor: () => saveRunFor("2026-11-03", "2026-11-03", undefined, form),
+  checkEditFor: () => checkEditFor("2026-11-03", {}, "one"),
+  saveEditFor: () => saveEditFor("2026-11-03", { scope: "one" }),
+  addRunFor: () => addRunFor("2026-11-04", {}),
+  resetRunFor: () => resetRunFor("2026-11-03"),
+  undoEditFor: () => undoEditFor(),
   saveCheckInFor: () => saveCheckInFor("2026-11-03", {}, form),
   connect: () => connect({}, form),
   disconnect: () => disconnect(),
@@ -34,7 +38,6 @@ const GUARDED: Record<string, () => Promise<unknown>> = {
   savePrefs: () => savePrefs(form),
   setLiftDay: () => setLiftDay(undefined, form),
   deleteRunFor: () => deleteRunFor("2026-11-03"),
-  addRun: () => addRun("2026-11-04", "easy", 5000),
   deleteRun: () => deleteRun("2026-11-03"),
   restoreRun: () => restoreRun("2026-11-03"),
   moveRunTo: () => moveRunTo("2026-11-03", "2026-11-04"),

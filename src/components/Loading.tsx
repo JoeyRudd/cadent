@@ -121,6 +121,21 @@ export function LoadingRun() {
   );
 }
 
+export function LoadingEditor() {
+  return (
+    <>
+      <Top narrow bar={<Bar back title="Edit run" />}>
+        <HeroFigure title={words("Easy run")} value={words("40")} unit={words("min")} />
+      </Top>
+      <Sheet narrow>
+        <Part heading="Length">
+          <Shape className="mt-3 h-15 rounded-full" />
+        </Part>
+      </Sheet>
+    </>
+  );
+}
+
 export function LoadingNight() {
   return (
     <>

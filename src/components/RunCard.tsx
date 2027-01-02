@@ -62,9 +62,9 @@ export function RunCard({
         <Link href={`/run/${run.date}`} transitionTypes={DEEPER} className={`flex flex-1 items-center justify-center ${PRIMARY_BUTTON}`}>
           {done ? "See your run" : "Session details"}
         </Link>
-        {/* One tap to the edit sheet: a run still to do can change length, or move unless Cadent lined it up itself. */}
+        {/* One tap to the editor: a run still to do can change length, or move unless Cadent lined it up itself. */}
         {!done && (
-          <Link href={`/run/${run.date}#edit`} transitionTypes={DEEPER} className={RAISED_BUTTON}>
+          <Link href={`/run/${run.date}/edit`} transitionTypes={DEEPER} className={RAISED_BUTTON}>
             Edit
           </Link>
         )}

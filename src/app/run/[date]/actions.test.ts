@@ -1,70 +1,54 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ChangeResult } from "@/lib/changes";
-import type { MoveResult } from "@/lib/moves";
-
-vi.mock("next/navigation", () => ({
-  redirect: (to: string) => {
-    throw new Error(`REDIRECT ${to}`);
-  },
-}));
-vi.mock("next/cache", () => ({ refresh: () => {} }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ redirect: () => {} }));
+vi.mock("next/cache", () => ({ refresh: () => refresh() }));
 vi.mock("@/lib/session", () => ({ verifySession: async () => ({ id: "u1", timeZone: "UTC" }) }));
 vi.mock("@/lib/checkins", () => ({}));
+vi.mock("@/lib/editdays", () => ({}));
 
-const tryChange = vi.fn<(...args: unknown[]) => ChangeResult>();
-const tryMove = vi.fn<(...args: unknown[]) => MoveResult>();
-vi.mock("@/lib/changes", () => ({ tryChange: (...args: unknown[]) => tryChange(...args) }));
-vi.mock("@/lib/moves", () => ({ tryMove: (...args: unknown[]) => tryMove(...args) }));
+const trySaveRun = vi.fn();
+const checkEditRun = vi.fn();
+vi.mock("@/lib/editworkout", () => ({ trySaveRun: (...args: unknown[]) => trySaveRun(...args), checkEditRun: (...args: unknown[]) => checkEditRun(...args) }));
 
-const { saveRunFor } = await import("./actions");
+const { checkEditFor, saveEditFor } = await import("./actions");
 
 const DAY = "2026-11-03";
-const TO = "2026-11-05";
-
-function save(fields: Record<string, string>) {
-  const form = new FormData();
-  for (const [name, value] of Object.entries(fields)) form.set(name, value);
-  return saveRunFor(DAY, DAY, undefined, form);
-}
+const EDIT = { workout: { type: "easy", distance_m: 9000 }, scope: "one" as const };
 
 beforeEach(() => {
-  tryChange.mockReset().mockReturnValue({ warnings: [] });
-  tryMove.mockReset().mockReturnValue({ warnings: [] });
+  refresh.mockReset();
+  trySaveRun.mockReset();
+  checkEditRun.mockReset();
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-describe("saveRunFor", () => {
-  it("saves the length alone, and hands back what the rules say about it", async () => {
-    tryChange.mockReturnValue({ warnings: ["Long for this week."] });
-    expect(await save({ distance_m: "9000" })).toEqual({ warnings: ["Long for this week."] });
-    expect(tryChange.mock.calls[0].slice(0, 3)).toEqual(["u1", DAY, 9000]);
-    expect(tryMove).not.toHaveBeenCalled();
+describe("saveEditFor", () => {
+  it("saves for the signed-in user and refreshes the pages", async () => {
+    trySaveRun.mockReturnValue({ day: DAY, warnings: ["Long for this week."] });
+    expect(await saveEditFor(DAY, EDIT)).toEqual({ day: DAY, warnings: ["Long for this week."] });
+    expect(trySaveRun.mock.calls[0].slice(0, 3)).toEqual(["u1", DAY, EDIT]);
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
-  it("puts the length back to the plan's with reset", async () => {
-    await save({ reset: "1" });
-    expect(tryChange.mock.calls[0].slice(0, 3)).toEqual(["u1", DAY, undefined]);
+  it("says why when it's refused or fails, without refreshing", async () => {
+    trySaveRun.mockReturnValue({ error: "Too long." });
+    expect(await saveEditFor(DAY, EDIT)).toEqual({ error: "Too long." });
+    trySaveRun.mockImplementation(() => {
+      throw new Error("disk full");
+    });
+    expect(await saveEditFor(DAY, EDIT)).toEqual({ error: "Couldn't save. Try again in a moment." });
+    expect(refresh).not.toHaveBeenCalled();
   });
+});
 
-  it("moves the run and opens it there", async () => {
-    await expect(save({ to: TO })).rejects.toThrow(`REDIRECT /run/${TO}`);
-    expect(tryMove).toHaveBeenCalledWith("u1", DAY, TO);
-    expect(tryChange).not.toHaveBeenCalled();
-  });
-
-  it("doesn't move a run whose new length the safety rules refuse", async () => {
-    tryChange.mockReturnValue({ error: "Too long." });
-    expect(await save({ distance_m: "30000", to: TO })).toEqual({ error: "Too long." });
-    expect(tryMove).not.toHaveBeenCalled();
-  });
-
-  it("shows the length's warnings before leaving for the new day", async () => {
-    tryChange.mockReturnValue({ warnings: ["Long for this week."] });
-    expect(await save({ distance_m: "9000", to: TO })).toEqual({ warnings: ["Long for this week."], movedTo: TO });
-  });
-
-  it("says why a run couldn't move", async () => {
-    tryMove.mockReturnValue({ error: "The race stays on race day." });
-    expect(await save({ to: TO })).toEqual({ error: "The race stays on race day." });
+describe("checkEditFor", () => {
+  it("hands back the rules' notes, and nothing when they can't be read", async () => {
+    checkEditRun.mockReturnValue({ run: {}, days: [DAY], warnings: ["Note."] });
+    expect(await checkEditFor(DAY, {}, "one")).toEqual({ warnings: ["Note."] });
+    checkEditRun.mockImplementation(() => {
+      throw new Error("disk full");
+    });
+    expect(await checkEditFor(DAY, {}, "one")).toEqual({ warnings: [] });
   });
 });

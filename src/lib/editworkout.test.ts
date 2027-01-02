@@ -5,8 +5,8 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { writeTable } from "./activities";
 import { savedChanges, tryChange } from "./changes";
-import { deletedRuns, putBackRun, tryAddRun, tryAddWorkout, tryDeleteRun } from "./editdays";
-import { checkEditRun, editableRun, resetRun, tryEditRun } from "./editworkout";
+import { deletedRuns, putBackRun, tryAddWorkout, tryDeleteRun } from "./editdays";
+import { checkEditRun, editableRun, NOT_LONG, resetRun, tryEditRun, trySaveRun, undoEdit } from "./editworkout";
 import { currentPlan, tryMove } from "./moves";
 import { runOn, type Plan } from "./plan";
 import { savePlan } from "./plans";
@@ -144,7 +144,7 @@ describe("tryEditRun", () => {
 
   it("keeps an added run added", () => {
     const file = setUp();
-    tryAddRun(USER, WED, "easy", 5000, TODAY, file);
+    tryAddWorkout(USER, WED, { type: "easy", distance_m: 5000 }, TODAY, file);
     tryEditRun(USER, WED, { type: "easy", distance_m: 6000 }, "one", TODAY, file);
     expect(on(file, WED)).toEqual({ date: WED, kind: "run", type: "easy", distance_m: 6000, added: true });
     expect(resetRun(USER, WED, TODAY, file)).toHaveProperty("error");
@@ -232,5 +232,72 @@ describe("tryAddWorkout", () => {
     expect(tryAddWorkout(USER, THU, { type: "long", blocks: [{ label: "run", distance_m: 20000 }] }, TODAY, file)).toHaveProperty("error");
     expect(tryAddWorkout(USER, THU, { type: "race", distance_m: 5000 }, TODAY, file)).toHaveProperty("error");
     expect(tryAddWorkout(USER, THU, { type: "easy", blocks: [{ label: "run" }] }, TODAY, file)).toHaveProperty("error");
+  });
+});
+
+describe("changing a long run's type", () => {
+  it("is allowed, and says it's no longer checked as one", () => {
+    const file = setUp();
+    const easy = { type: "easy", distance_m: 14000 };
+    expect(checkEditRun(USER, SAT, easy, "one", TODAY, file)).toMatchObject({ warnings: expect.arrayContaining([NOT_LONG]) });
+    expect(tryEditRun(USER, SAT, easy, "one", TODAY, file)).toMatchObject({ warnings: expect.arrayContaining([NOT_LONG]) });
+    // Said once, when it's changed.
+    const again = checkEditRun(USER, SAT, { ...easy, distance_m: 13000 }, "one", TODAY, file);
+    expect("warnings" in again && again.warnings).not.toContain(NOT_LONG);
+  });
+
+  it("still holds a long run, or one made long, to the 110% limit", () => {
+    const file = setUp();
+    expect(checkEditRun(USER, SAT, { type: "long", distance_m: 20000 }, "one", TODAY, file)).toHaveProperty("error");
+    expect(checkEditRun(USER, TUE, { type: "long", distance_m: 20000 }, "one", TODAY, file)).toHaveProperty("error");
+  });
+});
+
+describe("trySaveRun and undoEdit", () => {
+  it("saves a workout and a swap together, and undoes both", () => {
+    const file = setUp();
+    tryChange(USER, TUE, 8500, TODAY, TUE, file);
+    const before = currentPlan(USER, TODAY, file);
+    expect(trySaveRun(USER, TUE, { workout: intervals, scope: "later", to: SAT }, TODAY, file)).toMatchObject({ day: SAT });
+    expect(on(file, SAT)).toMatchObject({ type: "intervals", planned_date: TUE });
+    expect(on(file, TUE)).toMatchObject({ type: "long", planned_date: SAT });
+    expect(on(file, NEXT_TUE)).toMatchObject({ type: "intervals" });
+    expect(undoEdit(USER, file)).toEqual({ day: TUE });
+    expect(currentPlan(USER, TODAY, file)).toEqual(before);
+    expect(undoEdit(USER, file)).toHaveProperty("error");
+  });
+
+  it("saves nothing when the move is refused", () => {
+    const file = setUp();
+    const before = currentPlan(USER, TODAY, file);
+    expect(trySaveRun(USER, TUE, { workout: intervals, scope: "one", to: RACE }, TODAY, file)).toHaveProperty("error");
+    expect(currentPlan(USER, TODAY, file)).toEqual(before);
+  });
+
+  it("saves nothing when the move fails partway", () => {
+    const file = setUp();
+    const before = currentPlan(USER, TODAY, file);
+    writeTable(TABLES.moves, (db) => db.exec("CREATE TRIGGER stuck BEFORE INSERT ON moves BEGIN SELECT RAISE(ABORT, 'stuck'); END"), file);
+    expect(() => trySaveRun(USER, TUE, { workout: intervals, scope: "later", to: WED }, TODAY, file)).toThrow("stuck");
+    expect(currentPlan(USER, TODAY, file)).toEqual(before);
+  });
+
+  it("undoes a reset", () => {
+    const file = setUp();
+    tryEditRun(USER, TUE, intervals, "one", TODAY, file);
+    resetRun(USER, TUE, TODAY, file);
+    expect(undoEdit(USER, file)).toEqual({ day: TUE });
+    expect(on(file, TUE)).toMatchObject({ type: "intervals", edited: true });
+  });
+
+  it("won't undo over anything changed since, a new plan included", () => {
+    const file = setUp();
+    trySaveRun(USER, TUE, { workout: intervals, scope: "one" }, TODAY, file);
+    tryChange(USER, SAT, 13000, TODAY, SAT, file);
+    expect(undoEdit(USER, file)).toHaveProperty("error");
+    expect(on(file, SAT)).toMatchObject({ distance_m: 13000 });
+    resetRun(USER, TUE, TODAY, file);
+    savePlan(USER, { ...PLAN, name: "New" }, file);
+    expect(undoEdit(USER, file)).toHaveProperty("error");
   });
 });
