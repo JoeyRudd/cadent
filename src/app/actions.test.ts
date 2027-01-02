@@ -14,6 +14,7 @@ vi.mock("next/cache", () => ({ refresh: () => {} }));
 const { syncNow } = await import("./actions");
 const { allow, disconnectClaude } = await import("./connect/actions");
 const { addRunFor, checkEditFor, deleteRunFor, resetRunFor, saveCheckInFor, saveEditFor, undoEditFor } = await import("./run/[date]/actions");
+const plan = await import("./plan/actions");
 const { connect, disconnect, importPlanFrom, savePrefs, saveTimeZone } = await import("./settings/actions");
 const { removeShoe, saveRunShoe, saveShoe, saveUsualShoe, setRetired } = await import("./shoes/actions");
 const { deleteRun, moveRunTo, restoreRun, setLiftDay } = await import("./week/actions");
@@ -41,6 +42,18 @@ const GUARDED: Record<string, () => Promise<unknown>> = {
   deleteRun: () => deleteRun("2026-11-03"),
   restoreRun: () => restoreRun("2026-11-03"),
   moveRunTo: () => moveRunTo("2026-11-03", "2026-11-04"),
+  editPlanWith: () => plan.editPlanWith(undefined, { kind: "addWeek" }),
+  moveInDraft: () => plan.moveInDraft(undefined, "2026-11-03", "2026-11-04"),
+  deleteInDraft: () => plan.deleteInDraft(undefined, "2026-11-03"),
+  setLiftInDraft: () => plan.setLiftInDraft(undefined, undefined, form),
+  saveRunInDraft: () => plan.saveRunInDraft(undefined, "2026-11-03", { scope: "one" }),
+  addRunInDraft: () => plan.addRunInDraft(undefined, "2026-11-04", {}),
+  checkRunInDraft: () => plan.checkRunInDraft("2026-11-03", {}, "one"),
+  deleteRunFromDraft: () => plan.deleteRunFromDraft(undefined, "2026-11-03", ""),
+  undoInDraft: () => plan.undoInDraft("v"),
+  discard: () => plan.discard("v"),
+  applyPlan: () => plan.applyPlan("v"),
+  goBackToPlan: () => plan.goBackToPlan("id"),
   saveShoe: () => saveShoe(undefined, form),
   setRetired: () => setRetired("a", true),
   removeShoe: () => removeShoe("a"),

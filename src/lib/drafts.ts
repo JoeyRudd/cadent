@@ -5,7 +5,7 @@
 // in it (`flat` in draftplan.ts). It's kept with the plan it was started from, so when the live plan changes
 // under it the two can be merged.
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { activitiesBetween, dbPath, readTable, writeTable } from "./activities";
 import { historyRange, newFindings } from "./check";
@@ -134,6 +134,14 @@ export function getDraft(userId: string, today: string, file = dbPath()): Draft 
   return describe(userId, row, now, today, file);
 }
 
+/** The draft, or what one started now would be: then there's no `version`, and nothing is saved. Undefined without a plan. */
+export function viewDraft(userId: string, today: string, file = dbPath()): (Omit<Draft, "version"> & { version?: string }) | undefined {
+  const draft = getDraft(userId, today, file);
+  if (draft) return draft;
+  const now = current(userId, today, file);
+  return now.live && { ...describe(userId, { version: "", plan: now.live, clashes: [] }, now, today, file), version: undefined };
+}
+
 /** A run's contents, whichever day it's on. */
 const contents = (run: Run) => JSON.stringify({ ...run, date: undefined });
 
@@ -196,6 +204,14 @@ export function saveDraft(userId: string, version: string, plan: unknown, today:
   return getDraft(userId, today, file)!;
 }
 
+/** What the safety rules would newly say with `plan` as the draft. Saves nothing. */
+export function checkDraft(userId: string, plan: Plan, today: string, file = dbPath()): Finding[] | DraftError {
+  const row = readDraft(userId, file);
+  const now = current(userId, today, file);
+  const settled = settle(userId, plan, [row?.plan, now.live, now.layers?.plan], row?.base ?? now.live, now.done, today, file);
+  return "error" in settled ? settled : findings(userId, now.live, settled.plan, today, file);
+}
+
 export function discardDraft(userId: string, file = dbPath()): void {
   writeTable(TABLES.plan_drafts, (db) => void db.prepare("DELETE FROM plan_drafts WHERE user_id = ?").run(userId), file);
 }
@@ -218,6 +234,11 @@ export function applyDraft(userId: string, version: string, today: string, file 
   const next = layers ? compose(layers, draft.plan) : { plan: draft.plan, runDays: {}, changes: {}, moves: {}, liftDays: {}, picks: {} };
   replacePlan(userId, next, file, true);
   return { plan: draft.plan, warnings: draft.warnings };
+}
+
+/** Names the user's plan as it is now: any change to it gives another. For undoing a draft only while it's still what was applied. */
+export function livePlanId(userId: string, today: string, file = dbPath()): string {
+  return createHash("sha256").update(JSON.stringify(current(userId, today, file).live ?? null)).digest("hex");
 }
 
 /** The plan goBack would return to, and when it was replaced. */

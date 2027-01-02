@@ -19,8 +19,8 @@ import type { WeekDay } from "@/lib/week";
 type LiftAction = (prev: DayResult | undefined, form: FormData) => Promise<DayResult>;
 type RunAction = (date: string) => Promise<DayResult>;
 
-/** One day, its lift's kind, and what can be done about its run; `deleted` is the plan's own run, to put back. */
-export type ShownDay = { day: WeekDay; lift?: string; canMove: boolean; canAdd: boolean; canDelete: boolean; deleted?: Run };
+/** One day, its lift's kind, and what can be done about its run; `locked` when nothing on it can change; `deleted` is the plan's own run, to put back. */
+export type ShownDay = { day: WeekDay; lift?: string; canMove: boolean; canAdd: boolean; canDelete: boolean; locked?: boolean; deleted?: Run };
 
 /** An edit as it's made: a run moved, a day's run deleted or put back, or its lift picked. */
 type Edit = { from: string; to: string } | { date: string; run: "delete" | "restore" } | { date: string; lift: string };
@@ -28,7 +28,8 @@ type Edit = { from: string; to: string } | { date: string; run: "delete" | "rest
 /**
  * The Week page's days under a "Days" heading. Runs move by drag; "Edit days" swaps the grips for
  * each day's run buttons and lift picker, saved as soon as they're used. An edit shows at once, and goes back
- * if the server refuses it. `days` is Monday to Sunday.
+ * if the server refuses it. `days` is Monday to Sunday. In the plan editor (`draft`, with the query its links
+ * carry) a run opens its editor there.
  */
 export function WeekDays({
   days,
@@ -39,6 +40,7 @@ export function WeekDays({
   liftAction,
   deleteAction,
   restoreAction,
+  draft,
 }: {
   days: ShownDay[];
   today: string;
@@ -47,12 +49,17 @@ export function WeekDays({
   moveAction: (from: string, to: string) => Promise<MoveResult>;
   liftAction: LiftAction;
   deleteAction: RunAction;
-  restoreAction: RunAction;
+  /** Left out where a deleted run comes back with Undo instead. */
+  restoreAction?: RunAction;
+  draft?: { query: string };
 }) {
   const [editing, setEditing] = useState(false);
   // What the last edit came back with, shown under its day.
   const [saved, setSaved] = useState<{ date: string; result: DayResult }>();
   const [shown, show] = useOptimistic(days, (now: ShownDay[], edit: Edit) => edited(now, edit, today));
+  // A draft's edits each name the version they're made to, so the next one waits for the last.
+  const busy = draft !== undefined && shown !== days;
+  const editHref = (date: string) => (draft ? `/plan/run/${date}${draft.query}` : `/run/${date}/edit?from=week`);
   const savedOn = (date: string) => (result: DayResult) => setSaved({ date, result });
 
   return (
@@ -71,9 +78,9 @@ export function WeekDays({
         </button>
       </div>
       <p className="text-sm text-muted">
-        {editing ? "Add or delete runs, and pick a lift for each day. Each change saves straight away." : "Drag a run by its dots to move it. Two runs swap."}
+        {editing ? `Add or delete runs, and pick a lift for each day. Each change saves ${draft ? "to your draft" : "straight away"}.` : "Drag a run by its dots to move it. Two runs swap."}
       </p>
-      <MovableDays action={moveAction} onMove={(from, to) => show({ from, to })} disabled={editing}>
+      <MovableDays action={moveAction} onMove={(from, to) => show({ from, to })} disabled={editing || busy}>
         {shown.map(({ day, ...d }) => (
           <li
             key={day.date}
@@ -82,24 +89,24 @@ export function WeekDays({
           >
             <div className="flex">
               <div className="min-w-0 flex-1">
-                <WeekDayRow day={day} isToday={day.date === today} prefs={prefs} />
+                <WeekDayRow day={day} isToday={day.date === today} prefs={prefs} href={draft && (d.locked ? null : editHref(day.date))} />
               </div>
               {/* A day without a grip keeps its room, so every row's right side lines up. */}
-              {editing ? <span className="w-3" /> : d.canMove ? <Grip date={day.date} /> : <span className="w-11" />}
+              {editing ? <span className="w-3" /> : d.canMove ? <Grip date={day.date} href={`${editHref(day.date)}#move`} /> : <span className="w-11" />}
             </div>
             {editing && (
               <>
                 {/* Lined up with the row's words, past the day's name. */}
                 <div className="-mt-2 ml-14 flex flex-wrap empty:hidden">
-                  {d.canDelete && <RunButton label="Delete run" date={day.date} action={deleteAction} onPress={() => show({ date: day.date, run: "delete" })} onResult={savedOn(day.date)} />}
+                  {d.canDelete && <RunButton label="Delete run" date={day.date} disabled={busy} action={deleteAction} onPress={() => show({ date: day.date, run: "delete" })} onResult={savedOn(day.date)} />}
                   {d.canAdd && (
-                    <Link href={`/run/${day.date}/edit?from=week`} transitionTypes={DEEPER} aria-label={`Add a run on ${shortDate(day.date)}`} className={TEXT_BUTTON}>
+                    <Link href={editHref(day.date)} transitionTypes={DEEPER} aria-label={`Add a run on ${shortDate(day.date)}`} className={TEXT_BUTTON}>
                       Add run
                     </Link>
                   )}
-                  {d.deleted && <RunButton label={`Put back ${runLabel(d.deleted).toLowerCase()}`} date={day.date} action={restoreAction} onPress={() => show({ date: day.date, run: "restore" })} onResult={savedOn(day.date)} />}
+                  {d.deleted && restoreAction && <RunButton label={`Put back ${runLabel(d.deleted).toLowerCase()}`} date={day.date} action={restoreAction} onPress={() => show({ date: day.date, run: "restore" })} onResult={savedOn(day.date)} />}
                 </div>
-                <LiftPicker date={day.date} lift={d.lift} names={names} action={liftAction} onPress={(lift) => show({ date: day.date, lift })} onResult={savedOn(day.date)} />
+                {!d.locked && <LiftPicker date={day.date} lift={d.lift} names={names} disabled={busy} action={liftAction} onPress={(lift) => show({ date: day.date, lift })} onResult={savedOn(day.date)} />}
                 {saved?.date === day.date && (
                   <div className="mx-3 mb-3 empty:hidden">
                     <SavedNotes result={saved.result} />
@@ -146,10 +153,10 @@ function withRuns(d: ShownDay, runs: Run[], today: string, other?: ShownDay): Sh
 }
 
 /** A run's drag handle. Tapped, or with the keyboard, it opens the run's day picker instead. */
-function Grip({ date }: { date: string }) {
+function Grip({ date, href }: { date: string; href: string }) {
   return (
     <Link
-      href={`/run/${date}/edit?from=week#move`}
+      href={href}
       transitionTypes={DEEPER}
       data-drag={date}
       aria-label={`Move the run on ${shortDate(date)}`}
@@ -161,13 +168,13 @@ function Grip({ date }: { date: string }) {
 }
 
 /** A word that acts on the day's run at once. */
-function RunButton({ label, date, action, onPress, onResult }: { label: string; date: string; action: RunAction; onPress: () => void; onResult: (result: DayResult) => void }) {
+function RunButton({ label, date, disabled, action, onPress, onResult }: { label: string; date: string; disabled?: boolean; action: RunAction; onPress: () => void; onResult: (result: DayResult) => void }) {
   const [pending, start] = useTransition();
   return (
     <button
       type="button"
       aria-label={`${label} on ${shortDate(date)}`}
-      disabled={pending}
+      disabled={pending || disabled}
       onClick={() =>
         start(async () => {
           onPress();
@@ -181,11 +188,12 @@ function RunButton({ label, date, action, onPress, onResult }: { label: string; 
   );
 }
 
-/** None or one of `names` for a day. Picking saves at once; only this day waits on it. */
+/** None or one of `names` for a day. Picking saves at once; only this day waits on it, unless `disabled`. */
 function LiftPicker({
   date,
   lift,
   names,
+  disabled,
   action,
   onPress,
   onResult,
@@ -193,6 +201,7 @@ function LiftPicker({
   date: string;
   lift?: string;
   names: readonly string[];
+  disabled: boolean;
   action: LiftAction;
   onPress: (name: string) => void;
   onResult: (result: DayResult) => void;
@@ -216,7 +225,7 @@ function LiftPicker({
       options={["", ...names].map((name) => ({ value: name, label: name || "None" }))}
       value={lift ?? ""}
       onPick={pick}
-      disabled={pending}
+      disabled={pending || disabled}
       className="mx-3 mb-3"
     />
   );

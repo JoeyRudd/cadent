@@ -94,7 +94,7 @@ export function LoadingWeek() {
   return (
     <>
       <Top narrow bar={<p className="flex-1 text-center font-medium">Week</p>}>
-        <HeroFigure title={words("Week 26 of 28")} value={words("35.0")} unit={words("km")} line={words("0 min of 3:52 h")} details={words("0 of 4 runs, 1 of 3 lifts", "Cutback week")}>
+        <HeroFigure title={words("Week 26 of 28")} value={words("35.0")} unit={words("km")} line={words("0 min of 3:52 h")} details={words("0 of 4 runs, 1 of 3 lifts", "Lighter week")}>
           <Shape className="h-42 rounded-card" />
         </HeroFigure>
       </Top>
@@ -116,6 +116,19 @@ export function LoadingRun() {
       <Sheet narrow>
         <Part heading="The session" rows={3} />
         <Part heading="Shoes" rows={1} />
+      </Sheet>
+    </>
+  );
+}
+
+export function LoadingPlan() {
+  return (
+    <>
+      <Top narrow bar={<Bar back title="Edit plan" />}>
+        <HeroWords over={words("Half Marathon Plan")} title={words("18 weeks to go")} />
+      </Top>
+      <Sheet narrow>
+        <Part heading="Weeks" rows={7} />
       </Sheet>
     </>
   );

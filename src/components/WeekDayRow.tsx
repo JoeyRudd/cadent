@@ -21,8 +21,8 @@ function otherAmount({ runs: [run], planned_m }: WeekDay, { measure, units }: Pr
 }
 
 // One day of the week: what was planned, what was run, and how that compares. A day with a run
-// links to its detail.
-export function WeekDayRow({ day, isToday, prefs }: { day: WeekDay; isToday: boolean; prefs: Prefs }) {
+// links to its detail, or to `href`; with null, to nowhere.
+export function WeekDayRow({ day, isToday, prefs, href = `/run/${day.date}?from=week` }: { day: WeekDay; isToday: boolean; prefs: Prefs; href?: string | null }) {
   const { units } = prefs;
   const ran = day.recorded > 0;
   const hasRun = day.runs.length > 0 || ran;
@@ -60,8 +60,8 @@ export function WeekDayRow({ day, isToday, prefs }: { day: WeekDay; isToday: boo
     </>
   );
 
-  return hasRun ? (
-    <Link href={`/run/${day.date}?from=week`} transitionTypes={DEEPER} className={`${className} ${isToday ? FOCUS_RING : ROW_LINK}`}>
+  return hasRun && href ? (
+    <Link href={href} transitionTypes={DEEPER} className={`${className} ${isToday ? FOCUS_RING : ROW_LINK}`}>
       {content}
     </Link>
   ) : (
