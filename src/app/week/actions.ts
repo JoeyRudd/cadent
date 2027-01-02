@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 
-import { putBackRun, tryAddRun, tryDeleteRun } from "@/lib/editdays";
+import { putBackRun, tryDeleteRun } from "@/lib/editdays";
 import { LIFT_NAMES, liftKind, saveLiftDay } from "@/lib/lifts";
 import { savedWarnings, tryMove, type MoveResult } from "@/lib/moves";
 import { isDay, localDate, sessionsOn } from "@/lib/plan";
@@ -52,12 +52,6 @@ export async function moveRunTo(from: string, to: string): Promise<MoveResult> {
   }
   if ("warnings" in result) refresh();
   return result;
-}
-
-/** Adds a run to a day with none, from the Week page's Add run sheet. */
-export async function addRun(date: string, type: string, distance_m: number): Promise<DayResult> {
-  const user = await verifySession();
-  return editDay(user, (today) => tryAddRun(user.id, date, type, distance_m, today));
 }
 
 /** Deletes the run now on `date`, from the Week page. */

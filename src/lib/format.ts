@@ -77,6 +77,7 @@ export function perUnit(units: Units = "km"): string {
 /** A run's pace target: 405 → "~6:45 /km", [390, 420] → "6:30–7:00 /km". */
 export function paceTarget(target: NonNullable<Run["pace_s_per_km"]>, units: Units = "km"): string {
   if (typeof target === "number") return `~${paceIn(target, units)} ${perUnit(units)}`;
+  if (target[0] === target[1]) return paceTarget(target[0], units);
   return `${paceIn(target[0], units)}–${paceIn(target[1], units)} ${perUnit(units)}`;
 }
 

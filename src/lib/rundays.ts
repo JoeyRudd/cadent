@@ -4,8 +4,11 @@
 // (the plan has none like it) or `edited` (the plan's own, changed). Server-only for the database parts.
 
 import { dbPath, readTable, writeTable } from "./activities";
-import type { Plan, Run, RunType } from "./plan";
+import type { Block, Plan, Run, RunType } from "./plan";
+import type { Workout } from "./planfile";
 import { TABLES } from "./scope";
+import { without } from "./stepedit";
+import { totalled, type Paces } from "./steps";
 import { addDays } from "./week";
 
 /** The kinds of run that can be added. The others need blocks, or a race. */
@@ -155,4 +158,78 @@ export function resetRunDay(userId: string, date: string, file = dbPath()): void
     },
     file,
   );
+}
+
+/** What the runner saved over their plan's runs, as stored: each run's own edit, changed distance and move. */
+const LAYERS = ["run_days", "changes", "moves"] as const;
+export type Layers = Record<(typeof LAYERS)[number], Record<string, string | number | null>[]>;
+
+/** All of a user's saved edits, changed distances and moves, for putting back with restoreLayers. */
+export function savedLayers(userId: string, file = dbPath()): Layers {
+  const rows = (table: string) =>
+    readTable(table, [], (db) => db.prepare(`SELECT * FROM ${table} WHERE user_id = ? ORDER BY 1, 2`).all(userId) as Layers["moves"], file);
+  return { run_days: rows("run_days"), changes: rows("changes"), moves: rows("moves") };
+}
+
+/** Puts a user's edits, changed distances and moves back to what savedLayers read, all or nothing. */
+export function restoreLayers(userId: string, layers: Layers, file = dbPath()): void {
+  writeTable(
+    LAYERS.map((table) => TABLES[table]).join(";\n"),
+    (db) => {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const table of LAYERS) {
+          db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
+          for (const row of layers[table]) {
+            const columns = Object.keys(row);
+            db.prepare(`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(...Object.values(row));
+          }
+        }
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    file,
+  );
+}
+
+/** The workouts a new run on `date` can start from: an easy or long run like the plan's own, or a ready-made one at paces set from the runner's easy pace. */
+export function shapes(plan: Plan, date: string, paces: Paces): { label: string; workout: Workout }[] {
+  const plain = (type: AddType): Workout => without(newRun(plan, type, date), "date", "kind", "added");
+  // A range 15 s wide, in steps of 5 s as the editor's.
+  const range = (share: number): [number, number] => {
+    const low = Math.round((paces.easy * share) / 5) * 5;
+    return [low, low + 15];
+  };
+  const easy = { zone: "z2" };
+  const built = (type: RunType, blocks: Block[]) => totalled({ type, distance_m: 1, blocks }, paces);
+  return [
+    { label: "Easy", workout: plain("easy") },
+    { label: "Long", workout: plain("long") },
+    {
+      label: "Tempo",
+      workout: built("tempo", [
+        { label: "warm-up", duration_s: 900, ...easy },
+        { label: "run", duration_s: 1200, pace_s_per_km: range(0.85) },
+        { label: "cool-down", duration_s: 600, ...easy },
+      ]),
+    },
+    {
+      label: "Intervals",
+      workout: built("intervals", [
+        { label: "warm-up", distance_m: 2000, ...easy },
+        { label: "repeat", reps: 5, steps: [{ label: "run", distance_m: 800, pace_s_per_km: range(0.75) }, { label: "recovery", duration_s: 120 }] },
+        { label: "cool-down", distance_m: 1500, ...easy },
+      ]),
+    },
+    {
+      label: "Strides",
+      workout: built("easy", [
+        { label: "run", duration_s: 2400, ...easy },
+        { label: "repeat", reps: 6, steps: [{ label: "strides", duration_s: 20 }, { label: "recovery", duration_s: 60 }] },
+      ]),
+    },
+  ];
 }

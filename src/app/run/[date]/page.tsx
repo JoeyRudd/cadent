@@ -1,21 +1,22 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AskClaude } from "@/components/AskClaude";
 import { CheckIn } from "@/components/CheckIn";
-import { EditRun, type EditDay } from "@/components/EditRun";
 import { Figure } from "@/components/Figure";
 import { HeroFigure, HeroWords, type Tone } from "@/components/Hero";
 import { Page, Sheet, Top } from "@/components/Page";
 import { Session, UpNext } from "@/components/Planned";
 import { toHold } from "@/components/RunCard";
-import { ROW_LINK } from "@/components/iconButton";
+import { RAISED_BUTTON, ROW_LINK } from "@/components/iconButton";
 import { LoadingRun } from "@/components/Loading";
 import { NoPlan } from "@/components/NoPlan";
 import { RouteMap } from "@/components/RouteMap";
 import { RunData } from "@/components/RunData";
 import { RunShoes } from "@/components/RunShoes";
+import { SavedRun } from "@/components/SavedRun";
 import { activitiesBetween, dayDetails, dayRoutes, type Activity, type Details, type Route } from "@/lib/activities";
 import {
   changedNote,
@@ -32,21 +33,20 @@ import {
   shortDayLabel,
   target,
   zoneLabel,
-  type Prefs,
   type Units,
 } from "@/lib/format";
 import { checkInOn } from "@/lib/checkins";
-import { checkDelete } from "@/lib/editdays";
-import { canMove, currentPlan, moveChoices, moveWarnings, warningsIfMoved } from "@/lib/moves";
+import { canMove, currentPlan } from "@/lib/moves";
+import { DEEPER } from "@/lib/navigation";
 import { connectorUrls } from "@/lib/oauth";
-import { isDay, localDate, nextRun, runOn, sessionsOn, type Plan, type Run } from "@/lib/plan";
+import { isDay, localDate, nextRun, sessionsOn, type Plan } from "@/lib/plan";
 import { runDetail, runStats, type Recorded, type RunDetail } from "@/lib/run";
 import { verifySession } from "@/lib/session";
 import { shoeKind } from "@/lib/shoekinds";
 import { shoeFor, shoesOf } from "@/lib/shoes";
-import { addDays, isRun, mondayOf, weekBounds } from "@/lib/week";
+import { mondayOf, weekBounds } from "@/lib/week";
 
-import { deleteRunFor, saveCheckInFor, saveRunFor } from "./actions";
+import { saveCheckInFor, undoEditFor } from "./actions";
 
 export default function RunPage({ params, searchParams }: PageProps<"/run/[date]">) {
   return (
@@ -94,29 +94,14 @@ async function Detail({
   const weekStart = (day: string) => weekBounds(moved, day)?.start ?? mondayOf(day);
   const back = from !== "week" ? "/" : weekStart(date) === weekStart(today) ? "/week" : `/week?start=${weekStart(date)}`;
 
-  // A run still to do, or done, can have its planned length changed, but not a skipped one; any run that can move (a skipped one, or one moved and
-  // then run, to move back) can go to another day.
+  // A run still to do, or done, opens the editor, but a skipped one can only move.
   const lengthens = run && (recorded || date >= today);
-  const movable = run && canMove(moved, run, !!recorded);
-  const deletion = run && !recorded ? checkDelete(user.id, date, today) : undefined;
-  const edit = run && (lengthens || movable) && (
-    <EditRun
-      action={saveRunFor.bind(null, date, run.planned_date ?? date)}
-      length={
-        lengthens
-          ? {
-              distance_m: run.distance_m,
-              duration_s: run.duration_s,
-              planned_distance_m: run.planned_distance_m,
-              byTime: user.prefs.measure === "time",
-              units,
-            }
-          : undefined
-      }
-      move={movable ? { days: moveDays(user.id, run, today, user.prefs), current: date, today, plannedOn: run.added ? undefined : run.planned_date } : undefined}
-      remove={deletion && "warnings" in deletion ? { action: deleteRunFor.bind(null, date), warnings: deletion.warnings } : undefined}
-    />
+  const edit = run && (lengthens || canMove(moved, run, !!recorded)) && (
+    <Link href={`/run/${date}/edit${from === "week" ? "?from=week" : ""}`} transitionTypes={DEEPER} className={`w-full ${RAISED_BUTTON}`}>
+      {lengthens ? "Edit run" : "Move run"}
+    </Link>
   );
+  const saved = <SavedRun date={date} undo={undoEditFor} />;
   const after = run && !recorded ? nextRun(moved, date) : undefined;
   const lift = sessionsOn(moved, date).find((s) => s.kind === "lift");
   // "Run 2 of 4": where it comes in its week.
@@ -165,6 +150,7 @@ async function Detail({
           <RunData details={watch} plan={moved} run={run} recorded={recorded} units={units} />
           {claude}
         </Sheet>
+        {saved}
       </>
     );
   }
@@ -198,6 +184,7 @@ async function Detail({
         {after && <UpNext run={after} prefs={user.prefs} className={ROW_LINK} />}
         {claude}
       </Sheet>
+      {saved}
     </>
   );
 }
@@ -273,37 +260,6 @@ function runSummary({ distance_m, duration_s, pace_s_per_km }: Recorded, units: 
   const parts = [distance(distance_m, units), clock(duration_s)];
   if (pace_s_per_km !== null) parts.push(`${paceIn(pace_s_per_km, units)} ${perUnit(units)}`);
   return parts.join(", ");
-}
-
-/**
- * The days `run` can go to, for the edit sheet: its week and the weeks either side, leaving out weeks already
- * gone. Moves are saved on top of the plan as the runner placed it, without the runs Cadent lined up, so
- * that's what's checked.
- */
-function moveDays(userId: string, run: Run, today: string, prefs: Prefs): EditDay[] {
-  const { date } = run;
-  const placed = currentPlan(userId);
-  const week = placed && weekBounds(placed, date);
-  if (!week) return [];
-  // Days Garmin recorded a run on: a run there is done, so it can't swap.
-  const ran = activitiesBetween(userId, addDays(week.start, -7), addDays(week.end, 7)).filter(isRun);
-  const first = date < today ? date : today;
-  return moveChoices(placed, date, new Set(ran.map((a) => a.date)))
-    .filter((w) => addDays(w.start, 6) >= first)
-    .flatMap((w) => w.days)
-    .map((day) => {
-      const on = runOn(placed, day.date);
-      return {
-        ...day,
-        figure: on && (on.type === "race" ? "Race" : shortAmount(on, prefs)),
-        warnings: day.date === date ? moveWarnings(placed, date) : day.blocked ? [] : warningsIfMoved(placed, date, day.date),
-      };
-    });
-}
-
-/** A run's amount as a bare number: "120" minutes, or "8.0" by distance. */
-function shortAmount(run: Run, { measure, units }: Prefs): string {
-  return measure === "time" && run.duration_s !== undefined ? String(Math.round(run.duration_s / 60)) : dist(run.distance_m, units);
 }
 
 /** The user's pairs and the one for the day's run. A database error leaves the shoes out rather than failing the page. */

@@ -68,7 +68,7 @@ export function amount(block: Block, units: Units): string {
 }
 
 /** What to hold in a block, on one line: "5:40–5:55 /km, under 175 bpm", "Zone 2", "~5:13 /km, goal pace". */
-function targets(block: Block, units: Units, goalPace?: number): string {
+export function targets(block: Block, units: Units, goalPace?: number): string {
   const parts: string[] = [];
   if (block.pace_s_per_km) parts.push(paceTarget(block.pace_s_per_km, units));
   else if (goalPace && GOAL_PACE.test(block.label)) parts.push(`~${paceIn(goalPace, units)} ${perUnit(units)}, goal pace`);

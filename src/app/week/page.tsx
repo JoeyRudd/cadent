@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
-import { addRun, deleteRun, moveRunTo, restoreRun, setLiftDay } from "@/app/week/actions";
+import { deleteRun, moveRunTo, restoreRun, setLiftDay } from "@/app/week/actions";
 import { AskClaude } from "@/components/AskClaude";
 import { Arrow, Chevron } from "@/components/Chevron";
 import { FOCUS_RING, PLAIN_ICON_BUTTON, TEXT_BUTTON } from "@/components/iconButton";
@@ -21,7 +21,6 @@ import { canDelete, canMove, currentPlan } from "@/lib/moves";
 import { DEEPER } from "@/lib/navigation";
 import { connectorUrls } from "@/lib/oauth";
 import { localDate } from "@/lib/plan";
-import { ADD_TYPES, newRun } from "@/lib/rundays";
 import { verifySession } from "@/lib/session";
 import { addDays, chartWeeks, dayParam, mondayOf, neighbourWeeks, weekBounds, weekOf, type Week } from "@/lib/week";
 
@@ -106,14 +105,6 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
                 canMove: d.runs.length > 0 && canMove(plan, d.runs[0], d.recorded > 0),
                 canAdd: d.date >= today && d.runs.length === 0 && d.recorded === 0,
                 canDelete: d.runs.length > 0 && canDelete(plan, d.runs[0], d.recorded > 0),
-                choices: ADD_TYPES.map((type) => {
-                  const { distance_m, duration_s } = newRun(plan, type, d.date);
-                  return {
-                    type,
-                    label: type.charAt(0).toUpperCase() + type.slice(1),
-                    length: { distance_m, duration_s, byTime: user.prefs.measure === "time", units },
-                  };
-                }),
                 deleted: deleted.get(d.date),
                 lift: d.lifts[0] && (liftKind(d.lifts[0].name) ?? d.lifts[0].name),
               }))}
@@ -122,7 +113,6 @@ async function ShownWeek({ searchParams }: { searchParams: Promise<Record<string
               names={LIFT_NAMES}
               moveAction={moveRunTo}
               liftAction={setLiftDay}
-              addAction={addRun}
               deleteAction={deleteRun}
               restoreAction={restoreRun}
             />

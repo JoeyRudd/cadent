@@ -5,11 +5,12 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { writeTable } from "./activities";
 import { tryChange } from "./changes";
-import { checkDelete, deletedRuns, putBackRun, tryAddRun, tryDeleteRun } from "./editdays";
+import { checkDelete, deletedRuns, putBackRun, tryAddWorkout, tryDeleteRun } from "./editdays";
 import { currentPlan, tryMove } from "./moves";
 import { runOn, type Plan } from "./plan";
 import { savePlan } from "./plans";
-import { savedRunDays } from "./rundays";
+import { ADD_TYPES, newRun, savedRunDays, type AddType } from "./rundays";
+import { without } from "./stepedit";
 import { TABLES } from "./scope";
 
 const USER = "user-a";
@@ -59,10 +60,16 @@ function setUp(...ran: string[]): string {
 }
 const on = (file: string, day: string, today = TODAY) => runOn(currentPlan(USER, today, file)!, day);
 
-describe("tryAddRun", () => {
+/** Adds a run like the plan's own of that type, as the editor's Easy and Long start from. */
+function add(date: string, type: string, distance_m: number, today: string, file: string) {
+  const known = (ADD_TYPES as readonly string[]).includes(type);
+  return tryAddWorkout(USER, date, known ? without(newRun(PLAN, type as AddType, date, distance_m), "date", "kind", "added") : { type, distance_m }, today, file);
+}
+
+describe("tryAddWorkout", () => {
   it("adds a run like the plan's own of that type, which can then be changed, moved and deleted", () => {
     const file = setUp();
-    expect(tryAddRun(USER, WED, "easy", 6000, TODAY, file)).toEqual({ warnings: [] });
+    expect(add(WED, "easy", 6000, TODAY, file)).toEqual({ warnings: [] });
     expect(on(file, WED)).toEqual({ date: WED, kind: "run", type: "easy", distance_m: 6000, duration_s: 2400, zone: "z2", added: true });
     expect(tryChange(USER, WED, 7000, TODAY, WED, file)).toEqual({ warnings: [] });
     expect(tryMove(USER, WED, THU, file)).toEqual({ warnings: [] });
@@ -71,14 +78,14 @@ describe("tryAddRun", () => {
     expect(on(file, THU)).toBeUndefined();
     expect(savedRunDays(USER, file)).toEqual({});
     // Nothing of the old run is left for the next one there.
-    tryAddRun(USER, WED, "easy", 5000, TODAY, file);
+    add(WED, "easy", 5000, TODAY, file);
     expect(on(file, WED)).toMatchObject({ distance_m: 5000 });
   });
 
   it("adds to a day whose own run was moved away, leaving that run alone", () => {
     const file = setUp();
     tryMove(USER, TUE, THU, file);
-    tryAddRun(USER, TUE, "recovery", 5000, TODAY, file);
+    add(TUE, "recovery", 5000, TODAY, file);
     expect(on(file, TUE)).toMatchObject({ type: "recovery", added: true });
     expect(on(file, THU)).toMatchObject({ type: "easy", distance_m: 8000, planned_date: TUE });
   });
@@ -86,21 +93,21 @@ describe("tryAddRun", () => {
   it("adds to a day whose run Cadent lined up with one recorded earlier", () => {
     const file = setUp(TODAY);
     expect(on(file, TUE)).toBeUndefined();
-    expect(tryAddRun(USER, TUE, "easy", 5000, TODAY, file)).not.toHaveProperty("error");
+    expect(add(TUE, "easy", 5000, TODAY, file)).not.toHaveProperty("error");
     expect(on(file, TUE)).toMatchObject({ distance_m: 5000, added: true });
     expect(on(file, TODAY)).toMatchObject({ distance_m: 8000 });
   });
 
   it("refuses a long run over the 110% limit, even on a day a long run moved off", () => {
     const file = setUp();
-    expect(tryAddRun(USER, SUN, "long", 16000, TODAY, file)).toHaveProperty("error");
+    expect(add(SUN, "long", 16000, TODAY, file)).toHaveProperty("error");
     tryMove(USER, SAT, THU, file);
-    expect(tryAddRun(USER, SAT, "long", 16000, TODAY, file)).toHaveProperty("error");
+    expect(add(SAT, "long", 16000, TODAY, file)).toHaveProperty("error");
     expect(savedRunDays(USER, file)).toEqual({});
   });
 
   it("notes a run under the minimum", () => {
-    expect(tryAddRun(USER, WED, "easy", 3000, TODAY, setUp())).toEqual({ warnings: [expect.stringContaining("under the 5 km minimum")] });
+    expect(add(WED, "easy", 3000, TODAY, setUp())).toEqual({ warnings: [expect.stringContaining("under the 5 km minimum")] });
   });
 
   it("refuses a day that's taken, run, past or outside the plan, and fields it doesn't know", () => {
@@ -115,7 +122,7 @@ describe("tryAddRun", () => {
       [THU, "easy", 5000.5, TODAY],
       [THU, "easy", 100, TODAY],
     ] as const) {
-      expect(tryAddRun(USER, date, type, metres, today, file), `${date} ${type} ${metres}`).toHaveProperty("error");
+      expect(add(date, type, metres, today, file), `${date} ${type} ${metres}`).toHaveProperty("error");
     }
   });
 });
@@ -123,7 +130,7 @@ describe("tryAddRun", () => {
 describe("an added run in a plan by distance", () => {
   it("goes by distance too, at the plan's pace", () => {
     const file = setUp();
-    expect(tryAddRun(USER, SUN, "long", 10000, TODAY, file)).not.toHaveProperty("error");
+    expect(add(SUN, "long", 10000, TODAY, file)).not.toHaveProperty("error");
     expect(on(file, SUN)).not.toHaveProperty("duration_s");
   });
 });
@@ -166,7 +173,7 @@ describe("tryDeleteRun", () => {
   it("is cleared by importing a plan", () => {
     const file = setUp();
     tryDeleteRun(USER, TUE, TODAY, file);
-    tryAddRun(USER, WED, "easy", 5000, TODAY, file);
+    add(WED, "easy", 5000, TODAY, file);
     savePlan(USER, PLAN, file);
     expect(savedRunDays(USER, file)).toEqual({});
   });
